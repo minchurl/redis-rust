@@ -24,7 +24,7 @@ fn handle_client(stream: TcpStream) -> std::io::Result<()> {
             writer.flush()?;
         }
     }
-    todo!()
+    Ok(())
 }
 fn main() {
     println!("Logs from your program will appear here!");
