@@ -1,35 +1,34 @@
 #![allow(unused_imports)]
-use std::net::{TcpListener, TcpStream};
-use std::io::{Read, Write};
+use tokio::net::{TcpListener};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
-    let mut buf = [0; 512];
+#[tokio::main]
+async fn main() {
+    println!("Logs from your program will appear here!");
+    let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
 
     loop {
-        let read_count = stream.read(&mut buf).unwrap();
-        if read_count == 0 {
-            break;
-        }
+        let stream = listener.accept().await;
 
-        stream.write(b"+PONG\r\n").unwrap();
-    }
-    Ok(())
-}
-fn main() {
-    println!("Logs from your program will appear here!");
-
-    let listener = TcpListener::bind("127.0.0.1:6379").unwrap();
-    
-    for stream in listener.incoming() {
         match stream {
-            Ok(stream) => {
+            Ok((mut stream, _)) => {
                 println!("accepted new connection");
-                if let Err(e) = handle_client(stream) {
-                    eprintln!("connection error: {}", e);
-                }
+
+                tokio::spawn(async move {
+                    let mut buf = [0; 512];
+
+                    loop {
+                        let read_count = stream.read(&mut buf).await.unwrap();
+                        if read_count == 0 {
+                            break;
+                        }
+
+                        stream.write(b"+PONG\r\n").await.unwrap();
+                    }
+                });
             }
             Err(e) => {
-                eprintln!("listener error: {}", e);
+                println!("error: {}", e);
             }
         }
     }
