@@ -1,28 +1,17 @@
 #![allow(unused_imports)]
 use std::net::{TcpListener, TcpStream};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{Read, Write};
 
-fn handle_client(stream: TcpStream) -> std::io::Result<()> {
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut writer = stream;
+fn handle_client(mut stream: TcpStream) -> std::io::Result<()> {
+    let mut buf = [0; 512];
 
     loop {
-        let mut line = String::new();
-
-        // read line by line
-        let bytes_read = reader.read_line(&mut line)?;
-        if bytes_read == 0 {
-            // connection end from client.
+        let read_count = stream.read(&mut buf).unwrap();
+        if read_count == 0 {
             break;
         }
 
-        let cmd = line.trim_end();
-        println!("received: {:?}", cmd);
-
-        if cmd.eq_ignore_ascii_case("PING") {
-            writer.write_all(b"+PONG\r\n")?;
-            writer.flush()?;
-        }
+        stream.write(b"+PONG\r\n").unwrap();
     }
     Ok(())
 }
