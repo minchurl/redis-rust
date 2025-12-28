@@ -42,6 +42,9 @@ async fn handle_resp_value(value: RespValue, stream: &mut TcpStream) -> anyhow::
         RespValue::SimpleString(ref s) if s == "PING" => {
             stream.write_all(b"+PONG\r\n").await?;
         }
+        RespValue::BulkString(s) if s == b"PING" => {
+            stream.write_all(b"+PONG\r\n").await?;
+        }
         RespValue::Array(items) => match items.as_slice() {
             [RespValue::BulkString(cmd), RespValue::BulkString(arg)] if cmd == b"ECHO" => {
                 stream.write_all(b"$").await?;
@@ -49,6 +52,9 @@ async fn handle_resp_value(value: RespValue, stream: &mut TcpStream) -> anyhow::
                 stream.write_all(b"\r\n").await?;
                 stream.write_all(arg).await?;
                 stream.write_all(b"\r\n").await?;
+            }
+            [RespValue::BulkString(cmd)] if cmd == b"PING" => {
+                stream.write_all(b"+PONG\r\n").await?;
             }
             _ => todo!(),
         },
