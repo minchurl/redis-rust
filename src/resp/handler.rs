@@ -44,7 +44,11 @@ async fn handle_resp_value(value: RespValue, stream: &mut TcpStream) -> anyhow::
         }
         RespValue::Array(items) => match items.as_slice() {
             [RespValue::BulkString(cmd), RespValue::BulkString(arg)] if cmd == b"ECHO" => {
+                stream.write_all(b"$").await?;
+                stream.write_all(arg.len().to_string().as_bytes()).await?;
+                stream.write_all(b"\r\n").await?;
                 stream.write_all(arg).await?;
+                stream.write_all(b"\r\n").await?;
             }
             _ => todo!(),
         },
