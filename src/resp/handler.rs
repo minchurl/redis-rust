@@ -37,31 +37,64 @@ pub async fn handle_client(mut stream: TcpStream) -> anyhow::Result<()> {
     }
 }
 
-async fn handle_resp_value(value: RespValue, stream: &mut TcpStream) -> anyhow::Result<()> {
-    match value {
-        RespValue::SimpleString(ref s) if s == "PING" => {
-            stream.write_all(b"+PONG\r\n").await?;
-        }
-        RespValue::BulkString(s) if s == b"PING" => {
-            stream.write_all(b"+PONG\r\n").await?;
-        }
-        RespValue::Array(items) => match items.as_slice() {
-            [RespValue::BulkString(cmd), RespValue::BulkString(arg)] if cmd == b"ECHO" => {
-                stream.write_all(b"$").await?;
-                stream.write_all(arg.len().to_string().as_bytes()).await?;
-                stream.write_all(b"\r\n").await?;
-                stream.write_all(arg).await?;
-                stream.write_all(b"\r\n").await?;
-            }
-            [RespValue::BulkString(cmd)] if cmd == b"PING" => {
-                stream.write_all(b"+PONG\r\n").await?;
-            }
-            _ => todo!(),
-        },
-        _ => {
-            todo!()
-        }
+async fn handle_command(args: Vec<RespValue>, stream: &mut TcpStream) -> anyhow::Result<()> {
+    if args.is_empty() {
+        stream.write_all(b"-Err empty command\r\n").await?;
+        return Ok(());
     }
 
+    let cmd = match &args[0] {
+        RespValue::BulkString(b) => std::str::from_utf8(b).unwrap_or("").to_ascii_uppercase(),
+        _ => {
+            stream.write_all(b"-ERR invalid command\r\n").await?;
+            return Ok(());
+        }
+    };
+
+    match cmd.as_str() {
+        "PING" => {
+            stream.write_all(b"+PONG\r\n").await?;
+        }
+        "ECHO" => {
+            if args.len() != 2 {
+                stream
+                    .write_all(b"-ERR wrong number of arguments\r\n")
+                    .await?;
+            } else {
+                write_bulk_string(stream, &args[1]).await?;
+            }
+        }
+        _ => {
+            stream.write_all(b"-ERR unknown command\r\n").await?;
+        }
+    }
+    Ok(())
+}
+
+async fn handle_resp_value(value: RespValue, stream: &mut TcpStream) -> anyhow::Result<()> {
+    match value {
+        RespValue::Array(elements) => handle_command(elements, stream).await,
+        _ => {
+            stream.write_all(b"-ERR invalid command\r\n").await?;
+            Ok(())
+        }
+    }
+}
+
+async fn write_bulk_string(stream: &mut TcpStream, value: &RespValue) -> anyhow::Result<()> {
+    match value {
+        RespValue::BulkString(bytes) => {
+            let header = format!("${}\r\n", bytes.len());
+            stream.write_all(header.as_bytes()).await?;
+            stream.write_all(bytes).await?;
+            stream.write_all(b"\r\n").await?;
+        }
+        RespValue::NullBulkString => {
+            stream.write_all(b"$-1\r\n").await?;
+        }
+        _ => {
+            stream.write_all(b"-ERR invalid bulk string\r\n").await?;
+        }
+    }
     Ok(())
 }
