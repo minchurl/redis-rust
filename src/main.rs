@@ -18,21 +18,20 @@ async fn main() {
     let db = Arc::new(Mutex::new(HashMap::new()));
 
     loop {
-        let stream = listener.accept().await;
-
-        match stream {
-            Ok((stream, _)) => {
-                println!("accepted new connection");
-                let handler = ClientHandler::new(stream, db.clone());
-                tokio::spawn(async move {
-                    if let Err(e) = handler.run().await {
-                        eprintln!("connection error: {}", e);
-                    }
-                });
-            }
+        let (stream, _) = match listener.accept().await {
+            Ok(v) => v,
             Err(e) => {
-                println!("error: {}", e);
+                eprintln!("error: {}", e);
+                continue;
             }
-        }
+        };
+
+        println!("accepted new connection");
+        let handler = ClientHandler::new(stream, db.clone());
+        tokio::spawn(async move {
+            if let Err(e) = handler.run().await {
+                eprintln!("connection error: {}", e);
+            }
+        });
     }
 }
