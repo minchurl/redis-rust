@@ -83,6 +83,62 @@ impl ClientHandler {
                     self.write_bulk_string(&args[1]).await?;
                 }
             }
+            "GET" => {
+                if args.len() != 2 {
+                    self.stream
+                        .write_all(b"-ERR wrong number of arguments\r\n")
+                        .await?;
+                    return Ok(());
+                }
+                let key = match &args[1] {
+                    RespValue::BulkString(b) => b,
+                    _ => {
+                        self.stream.write_all(b"-ERR invalid key\r\n").await?;
+                        return Ok(());
+                    }
+                };
+
+                let map = self.db.lock().await;
+                match map.get(key) {
+                    Some(value) => {
+                        let header = format!("${}\r\n", value.len());
+                        self.stream.write_all(header.as_bytes()).await?;
+                        self.stream.write_all(value).await?;
+                        self.stream.write_all(b"\r\n").await?;
+                    }
+                    None => {
+                        self.stream.write_all(b"$-1\r\n").await?;
+                    }
+                }
+            }
+            "SET" => {
+                if args.len() != 3 {
+                    self.stream
+                        .write_all(b"-ERR wrong number of arguments\r\n")
+                        .await?;
+                    return Ok(());
+                }
+
+                let key = match &args[1] {
+                    RespValue::BulkString(b) => b,
+                    _ => {
+                        self.stream.write_all(b"-ERR invalid key\r\n").await?;
+                        return Ok(());
+                    }
+                };
+
+                let value = match &args[2] {
+                    RespValue::BulkString(b) => b,
+                    _ => {
+                        self.stream.write_all(b"-ERR invalid value\r\n").await?;
+                        return Ok(());
+                    }
+                };
+
+                let mut map = self.db.lock().await;
+                map.insert(key.clone(), value.clone());
+                self.stream.write_all(b"+OK\r\n").await?;
+            }
             _ => {
                 self.stream.write_all(b"-ERR unknown command\r\n").await?;
             }
