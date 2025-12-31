@@ -6,31 +6,32 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
-use crate::resp::handler::ClientHandler;
+use crate::net::connection::handle_connection;
+use crate::server::context::ServerContext;
+use crate::storage::memory::MemoryStore;
 
-mod resp;
+mod command;
+mod net;
+mod protocol;
+mod server;
+mod storage;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> anyhow::Result<()> {
     println!("Logs from your program will appear here!");
     let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
 
-    let db = Arc::new(Mutex::new(HashMap::new()));
+    let ctx = ServerContext {
+        db: Arc::new(MemoryStore::new()),
+    };
 
     loop {
-        let (stream, _) = match listener.accept().await {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("error: {}", e);
-                continue;
-            }
-        };
+        let (stream, addr) = listener.accept().await?;
+        let ctx = ctx.clone();
 
-        println!("accepted new connection");
-        let handler = ClientHandler::new(stream, db.clone());
         tokio::spawn(async move {
-            if let Err(e) = handler.run().await {
-                eprintln!("connection error: {}", e);
+            if let Err(e) = handle_connection(stream, ctx).await {
+                eprintln!("connection {} error: {:?}", addr, e);
             }
         });
     }

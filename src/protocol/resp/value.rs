@@ -12,7 +12,7 @@ pub enum RespValue {
 }
 
 impl RespValue {
-    pub fn serialize(&self) -> String {
+    pub fn encode(&self) -> String {
         match self {
             RespValue::SimpleString(s) => format!("+{}\r\n", s),
             RespValue::SimpleError(e) => format!("-{}\r\n", e),
@@ -23,7 +23,7 @@ impl RespValue {
             }
             RespValue::NullBulkString => "$-1\r\n".to_string(),
             RespValue::Array(array) => {
-                let body: String = array.iter().map(|e: &RespValue| e.serialize()).collect();
+                let body: String = array.iter().map(|e: &RespValue| e.encode()).collect();
                 format!("*{}\r\n{}", array.len(), body)
             }
             RespValue::NullArray => "*-1\r\n".to_string(),

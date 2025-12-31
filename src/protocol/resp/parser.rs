@@ -1,6 +1,6 @@
 use bytes::{Buf, BytesMut};
 
-use crate::resp::{error::ParseError, value::RespValue};
+use crate::protocol::resp::{error::ParseError, value::RespValue};
 
 enum DecodeState {
     Start,

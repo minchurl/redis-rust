@@ -1,0 +1,46 @@
+use bytes::BytesMut;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
+
+use crate::{
+    command::{exec::execute, from_resp::command_from_resp},
+    protocol::resp::parser::{ParseStep, RespParser},
+    server::context::ServerContext,
+};
+
+pub async fn handle_connection(mut stream: TcpStream, ctx: ServerContext) -> anyhow::Result<()> {
+    let mut parser = RespParser::new();
+    let mut buf = BytesMut::with_capacity(4096);
+
+    loop {
+        let n = stream.read_buf(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+
+        loop {
+            match parser.step(&mut buf) {
+                Ok(ParseStep::Emit(value)) => {
+                    let cmd = match command_from_resp(value) {
+                        Ok(c) => c,
+                        Err(_) => {
+                            stream.write_all(b"-ERR invalid command\r\n").await?;
+                            continue;
+                        }
+                    };
+                    let resp = execute(cmd, &ctx.db).await;
+                    stream.write_all(resp.encode().as_bytes()).await?;
+                }
+                Ok(ParseStep::NeedMore) => break,
+                Err(e) => {
+                    let msg = format!("Err Protocol error, {}", e.to_string());
+                    let _ = stream.write_all(msg.as_bytes()).await;
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
+}
