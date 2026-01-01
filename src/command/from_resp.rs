@@ -43,6 +43,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
             Ok(Command::Get { key })
         }
         b"SET" => parse_set_command(items),
+        b"RPUSH" => parse_rpush_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -83,9 +84,9 @@ fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
                         let seconds_bytes = bulk(&items[i])?;
 
                         let seconds = std::str::from_utf8(&seconds_bytes)
-                                .map_err(|_| CommandError::InvalidFormat)?
-                                .parse::<u64>()
-                                .map_err(|_| CommandError::InvalidFormat)?;
+                            .map_err(|_| CommandError::InvalidFormat)?
+                            .parse::<u64>()
+                            .map_err(|_| CommandError::InvalidFormat)?;
                         ttl_action = Some(SetTtlAction::Set(
                             Instant::now() + Duration::from_secs(seconds),
                         ));
@@ -97,9 +98,9 @@ fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
                         }
                         let ms_bytes = bulk(&items[i])?;
                         let ms = std::str::from_utf8(&ms_bytes)
-                                .map_err(|_| CommandError::InvalidFormat)?
-                                .parse::<u64>()
-                                .map_err(|_| CommandError::InvalidFormat)?;
+                            .map_err(|_| CommandError::InvalidFormat)?
+                            .parse::<u64>()
+                            .map_err(|_| CommandError::InvalidFormat)?;
 
                         ttl_action = Some(SetTtlAction::Set(
                             Instant::now() + Duration::from_millis(ms),
@@ -131,4 +132,19 @@ fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         value,
         ttl_action: ttl_action.unwrap_or(SetTtlAction::Clear),
     })
+}
+
+fn parse_rpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len < 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    let mut elements: Vec<Vec<u8>> = vec![];
+
+    for i in 2..len {
+        let element = bulk(&items[i])?;
+        elements.push(element);
+    }
+    Ok(Command::Rpush { key, elements })
 }

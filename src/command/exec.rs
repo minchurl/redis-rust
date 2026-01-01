@@ -30,5 +30,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
                 RespValue::SimpleString("OK".into())
             }
         },
+        Command::Rpush { key, elements } => {
+            let res = db.rpush(key, elements).await;
+            RespValue::Integer(res as i64)
+        }
     }
 }

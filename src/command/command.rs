@@ -15,6 +15,10 @@ pub enum Command {
         value: Vec<u8>,
         ttl_action: SetTtlAction,
     },
+    Rpush {
+        key: Vec<u8>,
+        elements: Vec<Vec<u8>>,
+    },
 }
 
 pub enum SetTtlAction {
