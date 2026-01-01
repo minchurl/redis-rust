@@ -1,5 +1,7 @@
 use crate::{
-    command::command::Command, protocol::resp::value::RespValue, storage::memory::MemoryStore,
+    command::command::{Command, SetTtlAction},
+    protocol::resp::value::RespValue,
+    storage::memory::MemoryStore,
 };
 
 pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
@@ -10,9 +12,23 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             Some(v) => RespValue::BulkString(v),
             None => RespValue::NullBulkString,
         },
-        Command::Set { key, value } => {
-            db.set(key, value).await;
-            RespValue::SimpleString("OK".into())
-        }
+        Command::Set {
+            key,
+            value,
+            ttl_action,
+        } => match ttl_action {
+            SetTtlAction::Keep => {
+                db.set_keep_ex(key, value).await;
+                RespValue::SimpleString("OK".into())
+            }
+            SetTtlAction::Set(expire_at) => {
+                db.set_ex(key, value, expire_at).await;
+                RespValue::SimpleString("OK".into())
+            }
+            SetTtlAction::Clear => {
+                db.set(key, value).await;
+                RespValue::SimpleString("OK".into())
+            }
+        },
     }
 }

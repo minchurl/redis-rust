@@ -1,5 +1,9 @@
+use std::time::Duration;
+
+use tokio::time::Instant;
+
 use crate::{
-    command::command::{Command, CommandError},
+    command::command::{Command, CommandError, SetTtlAction},
     protocol::resp::value::RespValue,
 };
 
@@ -38,14 +42,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
             let key = bulk(&items[1])?;
             Ok(Command::Get { key })
         }
-        b"SET" => {
-            if items.len() != 3 {
-                return Err(CommandError::InvalidFormat);
-            }
-            let key = bulk(&items[1])?;
-            let value = bulk(&items[2])?;
-            Ok(Command::Set { key, value })
-        }
+        b"SET" => parse_set_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -55,4 +52,83 @@ fn bulk(v: &RespValue) -> Result<Vec<u8>, CommandError> {
         RespValue::BulkString(b) => Ok(b.clone()),
         _ => Err(CommandError::InvalidFormat),
     }
+}
+
+fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() < 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    let value: Vec<u8> = bulk(&items[2])?;
+
+    let len: usize = items.len();
+    let mut i: usize = 3;
+
+    let mut ttl_action: Option<SetTtlAction> = None;
+
+    while i < len {
+        let option = bulk(&items[i])?;
+        match option.as_slice() {
+            b"EX" | b"PX" | b"EXAT" | b"PXAT" | b"KEEPTTL" => {
+                if ttl_action.is_some() {
+                    return Err(CommandError::InvalidFormat);
+                }
+
+                match option.as_slice() {
+                    b"EX" => {
+                        i += 1;
+                        if i >= items.len() {
+                            return Err(CommandError::InvalidFormat);
+                        }
+                        let seconds_bytes = bulk(&items[i])?;
+
+                        let seconds = std::str::from_utf8(&seconds_bytes)
+                                .map_err(|_| CommandError::InvalidFormat)?
+                                .parse::<u64>()
+                                .map_err(|_| CommandError::InvalidFormat)?;
+                        ttl_action = Some(SetTtlAction::Set(
+                            Instant::now() + Duration::from_secs(seconds),
+                        ));
+                    }
+                    b"PX" => {
+                        i += 1;
+                        if i >= items.len() {
+                            return Err(CommandError::InvalidFormat);
+                        }
+                        let ms_bytes = bulk(&items[i])?;
+                        let ms = std::str::from_utf8(&ms_bytes)
+                                .map_err(|_| CommandError::InvalidFormat)?
+                                .parse::<u64>()
+                                .map_err(|_| CommandError::InvalidFormat)?;
+
+                        ttl_action = Some(SetTtlAction::Set(
+                            Instant::now() + Duration::from_millis(ms),
+                        ));
+                    }
+                    b"EXAT" => {
+                        return Err(CommandError::NotSupported);
+                    }
+                    b"PXAT" => {
+                        return Err(CommandError::NotSupported);
+                    }
+                    b"KEEPTTL" => {
+                        ttl_action = Some(SetTtlAction::Keep);
+                    }
+                    _ => {
+                        panic!("what?");
+                    }
+                };
+            }
+            _ => {
+                return Err(CommandError::InvalidFormat);
+            }
+        }
+        i += 1;
+    }
+
+    Ok(Command::Set {
+        key,
+        value,
+        ttl_action: ttl_action.unwrap_or(SetTtlAction::Clear),
+    })
 }

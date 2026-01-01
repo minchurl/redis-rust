@@ -5,7 +5,7 @@ use tokio::{
 };
 
 use crate::{
-    command::{exec::execute, from_resp::command_from_resp},
+    command::{command::CommandError, exec::execute, from_resp::command_from_resp},
     protocol::resp::parser::{ParseStep, RespParser},
     server::context::ServerContext,
 };
@@ -25,8 +25,18 @@ pub async fn handle_connection(mut stream: TcpStream, ctx: ServerContext) -> any
                 Ok(ParseStep::Emit(value)) => {
                     let cmd = match command_from_resp(value) {
                         Ok(c) => c,
-                        Err(_) => {
-                            stream.write_all(b"-ERR invalid command\r\n").await?;
+                        Err(e) => {
+                            match e {
+                                CommandError::InvalidFormat => {
+                                    stream.write_all(b"-ERR invalid command\r\n").await?;
+                                }
+                                CommandError::NotSupported => {
+                                    stream.write_all(b"-ERR not supported command\r\n").await?;
+                                }
+                                CommandError::UnknownCommand => {
+                                    stream.write_all(b"-ERR unknown command\r\n").await?;
+                                }
+                            };
                             continue;
                         }
                     };
