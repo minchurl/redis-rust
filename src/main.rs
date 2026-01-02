@@ -8,7 +8,7 @@ use tokio::sync::Mutex;
 
 use crate::net::connection::handle_connection;
 use crate::server::context::ServerContext;
-use crate::storage::memory::MemoryStore;
+use crate::storage::memory::{run_expiration_worker, MemoryStore};
 
 mod command;
 mod net;
@@ -25,6 +25,8 @@ async fn main() -> anyhow::Result<()> {
         db: Arc::new(MemoryStore::new()),
     };
 
+    execute_expiration_worker(&ctx);
+
     loop {
         let (stream, addr) = listener.accept().await?;
         let ctx = ctx.clone();
@@ -35,4 +37,11 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
+}
+
+async fn execute_expiration_worker(ctx: &ServerContext) {
+    let db = ctx.db.clone();
+    tokio::spawn(async move {
+        run_expiration_worker(db).await;
+    });
 }

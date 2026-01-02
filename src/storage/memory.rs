@@ -1,10 +1,16 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap},
+    sync::Arc,
+    time::Duration,
+};
 
 use tokio::{sync::Mutex, time::Instant};
 
 pub struct MemoryStore {
     map: Mutex<HashMap<Vec<u8>, Entry>>,
     list_map: Mutex<HashMap<Vec<u8>, Vec<Vec<u8>>>>,
+    expire_heap: Mutex<ExpireHeap>,
 }
 struct Entry {
     value: Vec<u8>,
@@ -22,6 +28,7 @@ impl MemoryStore {
         Self {
             map: Mutex::new(HashMap::<Vec<u8>, Entry>::new()),
             list_map: Mutex::new(HashMap::<Vec<u8>, Vec<Vec<u8>>>::new()),
+            expire_heap: Mutex::new(ExpireHeap::new()),
         }
     }
 }
@@ -66,13 +73,20 @@ impl MemoryStore {
     }
 
     pub async fn set_ex(&self, key: Vec<u8>, value: Vec<u8>, expire_at: Instant) {
-        self.map.lock().await.insert(
-            key,
-            Entry {
-                value,
-                expire_at: Some(expire_at),
-            },
-        );
+        {
+            self.map.lock().await.insert(
+                key.clone(),
+                Entry {
+                    value,
+                    expire_at: Some(expire_at),
+                },
+            );
+        }
+
+        self.expire_heap.lock().await.push(Reverse(ExpireEntry {
+            key: key.clone(),
+            expire_at,
+        }));
     }
 
     pub async fn set_keep_ex(&self, key: Vec<u8>, value: Vec<u8>) {
@@ -95,6 +109,60 @@ impl MemoryStore {
             let len = append_elements.len();
             list_map.insert(key, append_elements);
             len
+        }
+    }
+}
+
+pub type ExpireHeap = BinaryHeap<Reverse<ExpireEntry>>;
+
+#[derive(Eq, PartialEq, Clone)]
+pub struct ExpireEntry {
+    key: Vec<u8>,
+    expire_at: Instant,
+}
+
+impl ExpireEntry {
+    pub fn new(key: Vec<u8>, expire_at: Instant) -> Self {
+        Self { key, expire_at }
+    }
+}
+
+impl Ord for ExpireEntry {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.expire_at.cmp(&other.expire_at)
+    }
+}
+
+impl PartialOrd for ExpireEntry {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+pub async fn run_expiration_worker(store: Arc<MemoryStore>) {
+    loop {
+        let next = {
+            let heap = store.expire_heap.lock().await;
+            heap.peek().cloned()
+        };
+
+        match next {
+            Some(Reverse(entry)) if entry.expire_at <= Instant::now() => {
+                let entry = {
+                    let mut heap = store.expire_heap.lock().await;
+                    heap.pop().unwrap().0
+                };
+
+                let mut map = store.map.lock().await;
+                if let Some(e) = map.get(&entry.key) {
+                    if e.expire_at == Some(entry.expire_at) {
+                        map.remove(&entry.key);
+                    }
+                }
+            }
+            _ => {
+                tokio::time::sleep(Duration::from_millis(1000)).await;
+            }
         }
     }
 }
