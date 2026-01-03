@@ -1,14 +1,14 @@
 use crate::{
     command::command::{Command, SetTtlAction},
     protocol::resp::value::RespValue,
-    storage::memory::MemoryStore,
+    storage::engine::MemoryStore,
 };
 
 pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
     match cmd {
         Command::Ping => RespValue::SimpleString("PONG".into()),
         Command::Echo { s } => RespValue::BulkString(s),
-        Command::Get { key } => match db.get(&key).await {
+        Command::Get { key } => match db.kv_get(&key).await {
             Some(v) => RespValue::BulkString(v),
             None => RespValue::NullBulkString,
         },
@@ -18,20 +18,20 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             ttl_action,
         } => match ttl_action {
             SetTtlAction::Keep => {
-                db.set_keep_ex(key, value).await;
+                db.kv_set_keep_ex(key, value).await;
                 RespValue::SimpleString("OK".into())
             }
             SetTtlAction::Set(expire_at) => {
-                db.set_ex(key, value, expire_at).await;
+                db.kv_set_ex(key, value, expire_at).await;
                 RespValue::SimpleString("OK".into())
             }
             SetTtlAction::Clear => {
-                db.set(key, value).await;
+                db.kv_set(key, value).await;
                 RespValue::SimpleString("OK".into())
             }
         },
         Command::Rpush { key, elements } => {
-            let res = db.rpush(key, elements).await;
+            let res = db.list_rpush(key, elements).await;
             RespValue::Integer(res as i64)
         }
     }

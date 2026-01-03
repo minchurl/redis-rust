@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::storage::memory::MemoryStore;
+use crate::storage::engine::MemoryStore;
 
 #[derive(Clone)]
 pub struct ServerContext {
