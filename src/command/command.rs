@@ -28,6 +28,9 @@ pub enum Command {
         key: Vec<u8>,
         elements: Vec<Vec<u8>>,
     },
+    Llen {
+        key: Vec<u8>,
+    },
 }
 
 pub enum SetTtlAction {

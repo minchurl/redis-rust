@@ -46,6 +46,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"RPUSH" => parse_rpush_command(items),
         b"LRANGE" => parse_lrange_command(items),
         b"LPUSH" => parse_lpush_command(items),
+        b"LLEN" => parse_llen_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -186,4 +187,14 @@ fn parse_lpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         elements.push(element);
     }
     Ok(Command::Lpush { key, elements })
+}
+
+fn parse_llen_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len != 2 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+
+    Ok(Command::Llen { key })
 }

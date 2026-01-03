@@ -42,5 +42,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             let res = db.list_lpush(key, elements).await;
             RespValue::Integer(res as i64)
         }
+        Command::Llen { key } => {
+            let res = db.list_llen(&key).await;
+            RespValue::Integer(res as i64)
+        }
     }
 }

@@ -77,4 +77,13 @@ impl ListStore {
             len
         }
     }
+
+    pub async fn llen(&self, key: &[u8]) -> usize {
+        let mut list_map = self.map.lock().await;
+        if let Some(list) = list_map.get_mut(key) {
+            list.len()
+        } else {
+            0
+        }
+    }
 }
