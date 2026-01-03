@@ -24,6 +24,10 @@ pub enum Command {
         start: i64,
         stop: i64,
     },
+    Lpush {
+        key: Vec<u8>,
+        elements: Vec<Vec<u8>>,
+    },
 }
 
 pub enum SetTtlAction {

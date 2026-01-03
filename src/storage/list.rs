@@ -62,4 +62,19 @@ impl ListStore {
             vec![]
         }
     }
+
+    pub async fn lpush(&self, key: Vec<u8>, mut append_elements: Vec<Vec<u8>>) -> usize {
+        let mut list_map = self.map.lock().await;
+
+        append_elements.reverse();
+
+        if let Some(list) = list_map.get_mut(&key) {
+            list.splice(0..0, append_elements);
+            list.len()
+        } else {
+            let len = append_elements.len();
+            list_map.insert(key, append_elements);
+            len
+        }
+    }
 }

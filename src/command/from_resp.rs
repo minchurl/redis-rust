@@ -45,6 +45,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"SET" => parse_set_command(items),
         b"RPUSH" => parse_rpush_command(items),
         b"LRANGE" => parse_lrange_command(items),
+        b"LPUSH" => parse_lpush_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -170,4 +171,19 @@ fn parse_lrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
         .map_err(|_| CommandError::InvalidFormat)?;
 
     Ok(Command::Lrange { key, start, stop })
+}
+
+fn parse_lpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len < 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    let mut elements: Vec<Vec<u8>> = vec![];
+
+    for i in 2..len {
+        let element = bulk(&items[i])?;
+        elements.push(element);
+    }
+    Ok(Command::Lpush { key, elements })
 }
