@@ -30,11 +30,29 @@ impl ListStore {
     pub async fn lrange(&self, key: &[u8], start: i64, stop: i64) -> Vec<Vec<u8>> {
         let list_map = self.map.lock().await;
         if let Some(list) = list_map.get(key) {
-            if list.len() == 0 {
+            let len: i64 = list.len() as i64;
+            if len == 0 {
                 return vec![];
             }
-            let start: usize = max(start, 0) as usize;
-            let stop: usize = min(stop + 1, list.len() as i64) as usize;
+
+            let start: usize = if start < -len {
+                0
+            } else if start < 0 {
+                (len + start) as usize
+            } else {
+                start as usize
+            };
+
+            let stop: usize = if stop < -len {
+                0
+            } else if stop < 0 {
+                (len + stop) as usize
+            } else if stop < len {
+                stop as usize
+            } else {
+                (len - 1) as usize
+            } + 1;
+
             if start > stop {
                 return vec![];
             }
