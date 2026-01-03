@@ -19,6 +19,11 @@ pub enum Command {
         key: Vec<u8>,
         elements: Vec<Vec<u8>>,
     },
+    Lrange {
+        key: Vec<u8>,
+        start: i64,
+        stop: i64,
+    },
 }
 
 pub enum SetTtlAction {

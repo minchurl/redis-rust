@@ -44,6 +44,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         }
         b"SET" => parse_set_command(items),
         b"RPUSH" => parse_rpush_command(items),
+        b"LRANGE" => parse_lrange_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -147,4 +148,26 @@ fn parse_rpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         elements.push(element);
     }
     Ok(Command::Rpush { key, elements })
+}
+
+fn parse_lrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len != 4 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+
+    let start_bytes = bulk(&items[2])?;
+    let start = std::str::from_utf8(&start_bytes)
+        .map_err(|_| CommandError::InvalidFormat)?
+        .parse::<i64>()
+        .map_err(|_| CommandError::InvalidFormat)?;
+
+    let stop_bytes = bulk(&items[3])?;
+    let stop = std::str::from_utf8(&stop_bytes)
+        .map_err(|_| CommandError::InvalidFormat)?
+        .parse::<i64>()
+        .map_err(|_| CommandError::InvalidFormat)?;
+
+    Ok(Command::Lrange { key, start, stop })
 }

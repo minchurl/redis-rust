@@ -43,6 +43,10 @@ impl MemoryStore {
     pub async fn list_rpush(&self, key: Vec<u8>, append_elements: Vec<Vec<u8>>) -> usize {
         self.list.rpush(key, append_elements).await
     }
+
+    pub async fn list_lrange(&self, key: &[u8], start: i64, stop: i64) -> Vec<Vec<u8>> {
+        self.list.lrange(key, start, stop).await
+    }
 }
 
 impl MemoryStore {

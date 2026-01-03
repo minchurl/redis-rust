@@ -34,5 +34,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             let res = db.list_rpush(key, elements).await;
             RespValue::Integer(res as i64)
         }
+        Command::Lrange { key, start, stop } => {
+            let res = db.list_lrange(&key, start, stop).await;
+            RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
+        }
     }
 }
