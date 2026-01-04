@@ -89,7 +89,7 @@ impl ListStore {
                 .clone()
         };
         let mut values = entry.values.lock().await;
-        for v in append_elements.into_iter().rev() {
+        for v in append_elements.into_iter() {
             values.push_front(v)
         }
         entry.notify.notify_one();
