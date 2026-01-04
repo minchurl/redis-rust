@@ -65,9 +65,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             }
         }
         Command::Type { key } => match db.get_type(&key).await {
-            Some(RedisType::String) => RespValue::BulkString("string".into()),
-            Some(RedisType::List) => RespValue::BulkString("list".into()),
-            None => RespValue::BulkString("none".into()),
+            Some(RedisType::String) => RespValue::SimpleString("string".into()),
+            Some(RedisType::List) => RespValue::SimpleString("list".into()),
+            None => RespValue::SimpleString("none".into()),
         },
     }
 }
