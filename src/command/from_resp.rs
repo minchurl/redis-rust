@@ -48,7 +48,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"LPUSH" => parse_lpush_command(items),
         b"LLEN" => parse_llen_command(items),
         b"LPOP" => parse_lpop_command(items),
-        b"Blpop" => parse_blpop_command(items),
+        b"BLPOP" => parse_blpop_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
