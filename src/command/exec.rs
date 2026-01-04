@@ -46,5 +46,15 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             let res = db.list_llen(&key).await;
             RespValue::Integer(res as i64)
         }
+        Command::Lpop { key, count } => {
+            let res = db.list_lpop(&key, count).await;
+            if res.is_empty() {
+                RespValue::NullBulkString
+            } else if res.len() == 1 {
+                RespValue::BulkString(res[0].clone())
+            } else {
+                RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
+            }
+        }
     }
 }

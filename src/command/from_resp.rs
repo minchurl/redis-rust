@@ -47,6 +47,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"LRANGE" => parse_lrange_command(items),
         b"LPUSH" => parse_lpush_command(items),
         b"LLEN" => parse_llen_command(items),
+        b"LPOP" => parse_lpop_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -159,7 +160,7 @@ fn parse_lrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
     }
     let key = bulk(&items[1])?;
 
-    let start_bytes = bulk(&items[2])?;
+    let start_bytes: Vec<u8> = bulk(&items[2])?;
     let start = std::str::from_utf8(&start_bytes)
         .map_err(|_| CommandError::InvalidFormat)?
         .parse::<i64>()
@@ -197,4 +198,23 @@ fn parse_llen_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     let key = bulk(&items[1])?;
 
     Ok(Command::Llen { key })
+}
+
+fn parse_lpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len < 2 || len > 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    let count = if len == 2 {
+        1
+    } else {
+        let count_bytes: Vec<u8> = bulk(&items[2])?;
+        std::str::from_utf8(&count_bytes)
+            .map_err(|_| CommandError::InvalidFormat)?
+            .parse::<i64>()
+            .map_err(|_| CommandError::InvalidFormat)?
+    };
+
+    Ok(Command::Lpop { key, count })
 }

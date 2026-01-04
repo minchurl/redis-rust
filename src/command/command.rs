@@ -31,6 +31,10 @@ pub enum Command {
     Llen {
         key: Vec<u8>,
     },
+    Lpop {
+        key: Vec<u8>,
+        count: i64,
+    },
 }
 
 pub enum SetTtlAction {

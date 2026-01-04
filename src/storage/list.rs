@@ -86,4 +86,14 @@ impl ListStore {
             0
         }
     }
+
+    pub async fn lpop(&self, key: &[u8], count: i64) -> Vec<Vec<u8>> {
+        let mut list_map = self.map.lock().await;
+        if let Some(list) = list_map.get_mut(key) {
+            let count: usize = min(max(count, 0) as usize, list.len());
+            list.drain(0..count).collect()
+        } else {
+            vec![]
+        }
+    }
 }

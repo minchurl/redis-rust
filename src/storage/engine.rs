@@ -55,6 +55,10 @@ impl MemoryStore {
     pub async fn list_llen(&self, key: &[u8]) -> usize {
         self.list.llen(key).await
     }
+
+    pub async fn list_lpop(&self, key: &[u8], count: i64) -> Vec<Vec<u8>> {
+        self.list.lpop(key, count).await
+    }
 }
 
 impl MemoryStore {
