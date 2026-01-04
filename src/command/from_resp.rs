@@ -48,6 +48,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"LPUSH" => parse_lpush_command(items),
         b"LLEN" => parse_llen_command(items),
         b"LPOP" => parse_lpop_command(items),
+        b"Blpop" => parse_blpop_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -217,4 +218,36 @@ fn parse_lpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     };
 
     Ok(Command::Lpop { key, count })
+}
+
+fn parse_blpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len != 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+
+    let key = bulk(&items[1])?;
+
+    let timeout: Option<Duration> = {
+        let timeout_bytes: Vec<u8> = bulk(&items[2])?;
+        let secs = std::str::from_utf8(&timeout_bytes)
+            .map_err(|_| CommandError::InvalidFormat)?
+            .parse::<f64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+
+        if secs < 0.0 {
+            return Err(CommandError::InvalidFormat);
+        }
+
+        // Redis semantics:
+        // timeout == 0  -> block indefinitely
+        // timeout > 0   -> block up to that duration
+        if secs == 0.0 {
+            None
+        } else {
+            Some(Duration::from_secs_f64(secs))
+        }
+    };
+
+    Ok(Command::Blpop { key, timeout })
 }

@@ -59,6 +59,10 @@ impl MemoryStore {
     pub async fn list_lpop(&self, key: &[u8], count: i64) -> Vec<Vec<u8>> {
         self.list.lpop(key, count).await
     }
+
+    pub async fn list_blpop(&self, key: Vec<u8>, timeout: Option<Duration>) -> Option<Vec<u8>> {
+        self.list.blpop(key, timeout).await
+    }
 }
 
 impl MemoryStore {

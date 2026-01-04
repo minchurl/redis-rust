@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use tokio::time::Instant;
 
 use crate::protocol::resp::value::RespValue;
@@ -34,6 +36,10 @@ pub enum Command {
     Lpop {
         key: Vec<u8>,
         count: i64,
+    },
+    Blpop {
+        key: Vec<u8>,
+        timeout: Option<Duration>,
     },
 }
 

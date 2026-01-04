@@ -56,5 +56,13 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
                 RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
             }
         }
+        Command::Blpop { key, timeout } => {
+            let res = db.list_blpop(key.clone(), timeout).await;
+            if let Some(v) = res {
+                RespValue::Array(vec![RespValue::BulkString(key), RespValue::BulkString(v)])
+            } else {
+                RespValue::NullArray
+            }
+        }
     }
 }
