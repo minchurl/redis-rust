@@ -1,7 +1,7 @@
 use crate::{
     command::command::{Command, SetTtlAction},
     protocol::resp::value::RespValue,
-    storage::engine::MemoryStore,
+    storage::{engine::MemoryStore, types::RedisType},
 };
 
 pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
@@ -18,20 +18,20 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             ttl_action,
         } => match ttl_action {
             SetTtlAction::Keep => {
-                db.kv_set_keep_ex(key, value).await;
+                db.kv_set_keep_ex(&key, value).await;
                 RespValue::SimpleString("OK".into())
             }
             SetTtlAction::Set(expire_at) => {
-                db.kv_set_ex(key, value, expire_at).await;
+                db.kv_set_ex(&key, value, expire_at).await;
                 RespValue::SimpleString("OK".into())
             }
             SetTtlAction::Clear => {
-                db.kv_set(key, value).await;
+                db.kv_set(&key, value).await;
                 RespValue::SimpleString("OK".into())
             }
         },
         Command::Rpush { key, elements } => {
-            let res = db.list_rpush(key, elements).await;
+            let res = db.list_rpush(&key, elements).await;
             RespValue::Integer(res as i64)
         }
         Command::Lrange { key, start, stop } => {
@@ -39,7 +39,7 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
         }
         Command::Lpush { key, elements } => {
-            let res = db.list_lpush(key, elements).await;
+            let res = db.list_lpush(&key, elements).await;
             RespValue::Integer(res as i64)
         }
         Command::Llen { key } => {
@@ -57,12 +57,17 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             }
         }
         Command::Blpop { key, timeout } => {
-            let res = db.list_blpop(key.clone(), timeout).await;
+            let res = db.list_blpop(&key, timeout).await;
             if let Some(v) = res {
                 RespValue::Array(vec![RespValue::BulkString(key), RespValue::BulkString(v)])
             } else {
                 RespValue::NullArray
             }
         }
+        Command::Type { key } => match db.get_type(&key).await {
+            Some(RedisType::String) => RespValue::BulkString("string".into()),
+            Some(RedisType::List) => RespValue::BulkString("list".into()),
+            None => RespValue::BulkString("none".into()),
+        },
     }
 }

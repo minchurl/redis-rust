@@ -33,11 +33,11 @@ impl ListStore {
             map: Mutex::new(HashMap::new()),
         }
     }
-    pub async fn rpush(&self, key: Vec<u8>, append_elements: Vec<Vec<u8>>) -> usize {
+    pub async fn rpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
         let entry: Arc<ListEntry> = {
             let mut list_map = self.map.lock().await;
             list_map
-                .entry(key)
+                .entry(key.to_vec())
                 .or_insert_with(|| Arc::new(ListEntry::new()))
                 .clone()
         };
@@ -80,11 +80,11 @@ impl ListStore {
             .collect()
     }
 
-    pub async fn lpush(&self, key: Vec<u8>, append_elements: Vec<Vec<u8>>) -> usize {
+    pub async fn lpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
         let entry: Arc<ListEntry> = {
             let mut list_map = self.map.lock().await;
             list_map
-                .entry(key)
+                .entry(key.to_vec())
                 .or_insert_with(|| Arc::new(ListEntry::new()))
                 .clone()
         };
@@ -123,13 +123,13 @@ impl ListStore {
         values.drain(0..count).collect()
     }
 
-    pub async fn blpop(&self, key: Vec<u8>, timeout: Option<Duration>) -> Option<Vec<u8>> {
+    pub async fn blpop(&self, key: &[u8], timeout: Option<Duration>) -> Option<Vec<u8>> {
         let deadline = timeout.map(|d| Instant::now() + d);
 
         let entry = {
             let mut list_map = self.map.lock().await;
             list_map
-                .entry(key)
+                .entry(key.to_vec())
                 .or_insert_with(|| Arc::new(ListEntry::new()))
                 .clone()
         };

@@ -2,12 +2,18 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::storage::{expire_heap::ExpireHeap, kv::KvStore, list::ListStore};
+use crate::storage::{
+    expire_heap::ExpireHeap,
+    kv::KvStore,
+    list::ListStore,
+    types::{RedisType, TypeMap},
+};
 
 pub struct MemoryStore {
     kv: KvStore,
     list: ListStore,
     expire_heap: ExpireHeap,
+    type_map: TypeMap,
 }
 
 impl MemoryStore {
@@ -16,6 +22,7 @@ impl MemoryStore {
             kv: KvStore::new(),
             list: ListStore::new(),
             expire_heap: ExpireHeap::new(),
+            type_map: TypeMap::new(),
         }
     }
 }
@@ -25,31 +32,38 @@ impl MemoryStore {
         self.kv.get(key).await
     }
 
-    pub async fn kv_set(&self, key: Vec<u8>, value: Vec<u8>) {
+    pub async fn kv_set(&self, key: &[u8], value: Vec<u8>) {
         self.kv.set(key, value).await;
+        self.type_map.set(key, RedisType::String).await;
     }
 
-    pub async fn kv_set_ex(&self, key: Vec<u8>, value: Vec<u8>, expire_at: Instant) {
-        self.kv.set_ex(key.clone(), value, expire_at).await;
+    pub async fn kv_set_ex(&self, key: &[u8], value: Vec<u8>, expire_at: Instant) {
+        self.kv.set_ex(key, value, expire_at).await;
         self.expire_heap.push(key, expire_at).await;
+        self.type_map.set(key, RedisType::String).await;
     }
 
-    pub async fn kv_set_keep_ex(&self, key: Vec<u8>, value: Vec<u8>) {
-        self.kv.set_keep_ex(key, value).await;
+    pub async fn kv_set_keep_ex(&self, key: &[u8], value: Vec<u8>) {
+        self.kv.set_keep_ex(key.clone(), value).await;
+        self.type_map.set(key, RedisType::String).await;
     }
 }
 
 impl MemoryStore {
-    pub async fn list_rpush(&self, key: Vec<u8>, append_elements: Vec<Vec<u8>>) -> usize {
-        self.list.rpush(key, append_elements).await
+    pub async fn list_rpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
+        let res = self.list.rpush(key, append_elements).await;
+        self.type_map.set(key, RedisType::List).await;
+        res
     }
 
     pub async fn list_lrange(&self, key: &[u8], start: i64, stop: i64) -> Vec<Vec<u8>> {
         self.list.lrange(key, start, stop).await
     }
 
-    pub async fn list_lpush(&self, key: Vec<u8>, append_elements: Vec<Vec<u8>>) -> usize {
-        self.list.lpush(key, append_elements).await
+    pub async fn list_lpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
+        let res = self.list.lpush(key, append_elements).await;
+        self.type_map.set(key, RedisType::List).await;
+        res
     }
 
     pub async fn list_llen(&self, key: &[u8]) -> usize {
@@ -60,8 +74,14 @@ impl MemoryStore {
         self.list.lpop(key, count).await
     }
 
-    pub async fn list_blpop(&self, key: Vec<u8>, timeout: Option<Duration>) -> Option<Vec<u8>> {
+    pub async fn list_blpop(&self, key: &[u8], timeout: Option<Duration>) -> Option<Vec<u8>> {
         self.list.blpop(key, timeout).await
+    }
+}
+
+impl MemoryStore {
+    pub async fn get_type(&self, key: &[u8]) -> Option<RedisType> {
+        self.type_map.get(key).await
     }
 }
 

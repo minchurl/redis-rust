@@ -49,6 +49,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"LLEN" => parse_llen_command(items),
         b"LPOP" => parse_lpop_command(items),
         b"BLPOP" => parse_blpop_command(items),
+        b"TYPE" => parse_type_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -250,4 +251,14 @@ fn parse_blpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     };
 
     Ok(Command::Blpop { key, timeout })
+}
+
+fn parse_type_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len != 2 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+
+    Ok(Command::Type { key })
 }

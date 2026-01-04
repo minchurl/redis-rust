@@ -27,9 +27,9 @@ impl KvStore {
         }
     }
 
-    pub async fn set(&self, key: Vec<u8>, value: Vec<u8>) {
+    pub async fn set(&self, key: &[u8], value: Vec<u8>) {
         self.map.lock().await.insert(
-            key,
+            key.to_vec(),
             Entry {
                 value,
                 expire_at: None,
@@ -37,9 +37,9 @@ impl KvStore {
         );
     }
 
-    pub async fn set_ex(&self, key: Vec<u8>, value: Vec<u8>, expire_at: Instant) {
+    pub async fn set_ex(&self, key: &[u8], value: Vec<u8>, expire_at: Instant) {
         self.map.lock().await.insert(
-            key,
+            key.to_vec(),
             Entry {
                 value,
                 expire_at: Some(expire_at),
@@ -47,12 +47,12 @@ impl KvStore {
         );
     }
 
-    pub async fn set_keep_ex(&self, key: Vec<u8>, value: Vec<u8>) {
+    pub async fn set_keep_ex(&self, key: &[u8], value: Vec<u8>) {
         let mut map = self.map.lock().await;
 
-        let expire_at = map.get(&key).and_then(|entry| entry.expire_at);
+        let expire_at = map.get(key).and_then(|entry| entry.expire_at);
 
-        map.insert(key, Entry { value, expire_at });
+        map.insert(key.to_vec(), Entry { value, expire_at });
     }
 
     pub async fn delete_if_expired(&self, key: &[u8]) {

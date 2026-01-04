@@ -41,6 +41,9 @@ pub enum Command {
         key: Vec<u8>,
         timeout: Option<Duration>,
     },
+    Type {
+        key: Vec<u8>,
+    },
 }
 
 pub enum SetTtlAction {

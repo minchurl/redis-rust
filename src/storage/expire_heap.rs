@@ -32,10 +32,10 @@ impl ExpireHeap {
     }
 
     /// push entry into heap
-    pub async fn push(&self, key: Vec<u8>, expire_at: Instant) {
+    pub async fn push(&self, key: &[u8], expire_at: Instant) {
         let mut inner = self.inner.lock().await;
         inner.push(Reverse(ExpireEntry {
-            key: key,
+            key: key.to_vec(),
             expire_at,
         }))
     }
