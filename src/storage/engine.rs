@@ -6,12 +6,14 @@ use crate::storage::{
     expire_heap::ExpireHeap,
     kv::KvStore,
     list::ListStore,
+    stream::{StreamEntryId, StreamStore},
     types::{RedisType, TypeMap},
 };
 
 pub struct MemoryStore {
     kv: KvStore,
     list: ListStore,
+    stream: StreamStore,
     expire_heap: ExpireHeap,
     type_map: TypeMap,
 }
@@ -21,6 +23,7 @@ impl MemoryStore {
         Self {
             kv: KvStore::new(),
             list: ListStore::new(),
+            stream: StreamStore::new(),
             expire_heap: ExpireHeap::new(),
             type_map: TypeMap::new(),
         }
@@ -44,7 +47,7 @@ impl MemoryStore {
     }
 
     pub async fn kv_set_keep_ex(&self, key: &[u8], value: Vec<u8>) {
-        self.kv.set_keep_ex(key.clone(), value).await;
+        self.kv.set_keep_ex(key, value).await;
         self.type_map.set(key, RedisType::String).await;
     }
 }
@@ -80,8 +83,27 @@ impl MemoryStore {
 }
 
 impl MemoryStore {
-    pub async fn get_type(&self, key: &[u8]) -> Option<RedisType> {
-        self.type_map.get(key).await
+    pub async fn stream_xadd(
+        &self,
+        key: &[u8],
+        ms: Option<u64>,
+        seq: Option<u64>,
+        fields: Vec<(Vec<u8>, Vec<u8>)>,
+    ) -> String {
+        let res = self.stream.xadd(key, ms, seq, fields).await;
+        self.type_map.set(key, RedisType::Stream).await;
+        format!("{}-{}", res.ms, res.seq)
+    }
+}
+
+impl MemoryStore {
+    pub async fn get_type(&self, key: &[u8]) -> &str {
+        match self.type_map.get(key).await {
+            Some(RedisType::String) => "string",
+            Some(RedisType::List) => "list",
+            Some(RedisType::Stream) => "stream",
+            None => "none",
+        }
     }
 }
 

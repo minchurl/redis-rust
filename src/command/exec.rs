@@ -64,10 +64,15 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
                 RespValue::NullArray
             }
         }
-        Command::Type { key } => match db.get_type(&key).await {
-            Some(RedisType::String) => RespValue::SimpleString("string".into()),
-            Some(RedisType::List) => RespValue::SimpleString("list".into()),
-            None => RespValue::SimpleString("none".into()),
-        },
+        Command::Type { key } => RespValue::SimpleString(db.get_type(&key).await.to_string()),
+        Command::Xadd {
+            key,
+            ms,
+            seq,
+            fields,
+        } => {
+            let res = db.stream_xadd(&key, ms, seq, fields).await;
+            RespValue::BulkString(res.into())
+        }
     }
 }

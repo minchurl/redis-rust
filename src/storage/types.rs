@@ -6,6 +6,7 @@ use tokio::sync::RwLock;
 pub enum RedisType {
     String,
     List,
+    Stream,
 }
 
 pub struct TypeMap {

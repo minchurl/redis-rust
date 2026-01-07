@@ -50,6 +50,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"LPOP" => parse_lpop_command(items),
         b"BLPOP" => parse_blpop_command(items),
         b"TYPE" => parse_type_command(items),
+        b"XADD" => parse_xadd_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -261,4 +262,60 @@ fn parse_type_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     let key = bulk(&items[1])?;
 
     Ok(Command::Type { key })
+}
+
+fn parse_xadd_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() < 5 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+
+    let id_bytes = bulk(&items[2])?;
+    let id_str = std::str::from_utf8(&id_bytes).map_err(|_| CommandError::InvalidFormat)?;
+
+    let (ms, seq) = if id_str == "*" {
+        (None, None)
+    } else {
+        let mut parts = id_str.splitn(2, '-');
+        let ms_part = parts.next().ok_or(CommandError::InvalidFormat)?;
+        let seq_part = parts.next().ok_or(CommandError::InvalidFormat)?;
+
+        let ms = ms_part
+            .parse::<u64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+
+        let seq = if seq_part == "*" {
+            None
+        } else {
+            Some(
+                seq_part
+                    .parse::<u64>()
+                    .map_err(|_| CommandError::InvalidFormat)?,
+            )
+        };
+
+        (Some(ms), seq)
+    };
+
+    let rest = &items[3..];
+
+    if rest.len() % 2 != 0 {
+        return Err(CommandError::InvalidFormat);
+    }
+
+    let mut fields: Vec<(Vec<u8>, Vec<u8>)> = Vec::with_capacity(rest.len() / 2);
+    let mut i = 0;
+    while i < rest.len() {
+        let field = bulk(&rest[i])?;
+        let value = bulk(&rest[i + 1])?;
+        fields.push((field, value));
+        i += 2;
+    }
+
+    Ok(Command::Xadd {
+        key,
+        ms,
+        seq,
+        fields,
+    })
 }

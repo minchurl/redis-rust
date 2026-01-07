@@ -44,6 +44,12 @@ pub enum Command {
     Type {
         key: Vec<u8>,
     },
+    Xadd {
+        key: Vec<u8>,
+        ms: Option<u64>,
+        seq: Option<u64>,
+        fields: Vec<(Vec<u8>, Vec<u8>)>,
+    },
 }
 
 pub enum SetTtlAction {
