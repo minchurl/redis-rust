@@ -7,6 +7,13 @@ use std::{
 
 use tokio::{stream, sync::Mutex};
 
+#[derive(Debug, Clone, Copy)]
+pub enum StreamAddError {
+    IdLessOrEqual,
+    IdZero,
+    ShouldNotHappened,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamEntryId {
     pub ms: u64,
@@ -35,49 +42,71 @@ struct StreamEntry {
 
 struct StreamInner {
     entries: BTreeMap<StreamEntryId, StreamEntry>,
-    last_id: Option<StreamEntryId>,
+    last_id: StreamEntryId,
 }
 
 impl StreamInner {
     fn new() -> Self {
         Self {
             entries: BTreeMap::new(),
-            last_id: None,
-        }
-    }
-    fn update_last_id(&mut self, new_id: StreamEntryId) {
-        if let Some(id) = self.last_id {
-            self.last_id = Some(id.max(new_id));
-        } else {
-            self.last_id = Some(new_id);
+            last_id: StreamEntryId { ms: 0, seq: 0 },
         }
     }
 
-    fn assign_id(&mut self, provided_ms: Option<u64>, provided_seq: Option<u64>) -> StreamEntryId {
-        if provided_ms.is_some() && provided_seq.is_some() {
-            let new_id = StreamEntryId {
-                ms: provided_ms.unwrap(),
-                seq: provided_seq.unwrap(),
-            };
-            self.update_last_id(new_id);
-            return new_id;
+    fn assign_id(
+        &mut self,
+        provided_ms: Option<u64>,
+        provided_seq: Option<u64>,
+    ) -> Result<StreamEntryId, StreamAddError> {
+        let new_id = match (provided_ms, provided_seq) {
+            (Some(ms), Some(seq)) => self.full_id(ms, seq)?,
+            (Some(ms), None) => self.next_id_for_ms(ms)?,
+            _ => self.next_id_for_now()?,
+        };
+        self.last_id = new_id;
+        Ok(new_id)
+    }
+
+    fn full_id(&self, ms: u64, seq: u64) -> Result<StreamEntryId, StreamAddError> {
+        let new_id = StreamEntryId { ms, seq };
+        if ms == 0 && seq == 0 {
+            Err(StreamAddError::IdZero)
+        } else if self.last_id >= new_id {
+            Err(StreamAddError::IdLessOrEqual)
         } else {
-            todo!()
-            // let now = SystemTime::now()
-            //     .duration_since(UNIX_EPOCH)
-            //     .unwrap()
-            //     .as_millis() as u64;
-            // let res = if let Some(StreamEntryId { ms, seq }) = self.last_id {
-            //     if ms == now {
-            //         StreamEntryId { ms, seq: seq + 1 }
-            //     } else {
-            //         StreamEntryId { ms: now, seq: 0 }
-            //     }
-            // } else {
-            //     StreamEntryId { ms: now, seq: 0 }
-            // };
-            // self.update_last_id(res);
-            // return res;
+            Ok(new_id)
+        }
+    }
+
+    fn next_id_for_ms(&self, ms: u64) -> Result<StreamEntryId, StreamAddError> {
+        if self.last_id.ms > ms {
+            Err(StreamAddError::IdLessOrEqual)
+        } else if self.last_id.ms == ms {
+            Ok(StreamEntryId {
+                ms: self.last_id.ms,
+                seq: self.last_id.seq + 1,
+            })
+        } else {
+            Ok(StreamEntryId { ms, seq: 0 })
+        }
+    }
+
+    fn next_id_for_now(&self) -> Result<StreamEntryId, StreamAddError> {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+
+        if now_ms < self.last_id.ms {
+            // should not happened
+            Err(StreamAddError::ShouldNotHappened)
+        } else if now_ms == self.last_id.ms {
+            Ok(StreamEntryId {
+                ms: self.last_id.ms,
+                seq: self.last_id.seq + 1,
+            })
+        } else {
+            Ok(StreamEntryId { ms: now_ms, seq: 0 })
         }
     }
 }
@@ -111,7 +140,7 @@ impl StreamStore {
         ms: Option<u64>,
         seq: Option<u64>,
         fields: Vec<(Vec<u8>, Vec<u8>)>,
-    ) -> StreamEntryId {
+    ) -> Result<StreamEntryId, StreamAddError> {
         let stream = {
             let mut stream_map = self.stream_map.lock().await;
             stream_map
@@ -122,9 +151,9 @@ impl StreamStore {
 
         let mut stream_inner: tokio::sync::MutexGuard<'_, StreamInner> = stream.inner.lock().await;
 
-        let id = stream_inner.assign_id(ms, seq);
+        let id = stream_inner.assign_id(ms, seq)?;
         stream_inner.entries.insert(id, StreamEntry { fields });
 
-        id
+        Ok(id)
     }
 }

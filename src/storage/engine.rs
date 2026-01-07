@@ -2,12 +2,15 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::storage::{
-    expire_heap::ExpireHeap,
-    kv::KvStore,
-    list::ListStore,
-    stream::{StreamEntryId, StreamStore},
-    types::{RedisType, TypeMap},
+use crate::{
+    protocol::resp::value::RespValue,
+    storage::{
+        expire_heap::ExpireHeap,
+        kv::KvStore,
+        list::ListStore,
+        stream::{StreamAddError, StreamEntryId, StreamStore},
+        types::{RedisType, TypeMap},
+    },
 };
 
 pub struct MemoryStore {
@@ -31,54 +34,77 @@ impl MemoryStore {
 }
 
 impl MemoryStore {
-    pub async fn kv_get(&self, key: &[u8]) -> Option<Vec<u8>> {
-        self.kv.get(key).await
+    pub async fn kv_get(&self, key: &[u8]) -> RespValue {
+        match self.kv.get(key).await {
+            Some(v) => RespValue::BulkString(v),
+            None => RespValue::NullBulkString,
+        }
     }
 
-    pub async fn kv_set(&self, key: &[u8], value: Vec<u8>) {
+    pub async fn kv_set(&self, key: &[u8], value: Vec<u8>) -> RespValue {
         self.kv.set(key, value).await;
         self.type_map.set(key, RedisType::String).await;
+        RespValue::SimpleString("OK".into())
     }
 
-    pub async fn kv_set_ex(&self, key: &[u8], value: Vec<u8>, expire_at: Instant) {
+    pub async fn kv_set_ex(&self, key: &[u8], value: Vec<u8>, expire_at: Instant) -> RespValue {
         self.kv.set_ex(key, value, expire_at).await;
         self.expire_heap.push(key, expire_at).await;
         self.type_map.set(key, RedisType::String).await;
+        RespValue::SimpleString("OK".into())
     }
 
-    pub async fn kv_set_keep_ex(&self, key: &[u8], value: Vec<u8>) {
+    pub async fn kv_set_keep_ex(&self, key: &[u8], value: Vec<u8>) -> RespValue {
         self.kv.set_keep_ex(key, value).await;
         self.type_map.set(key, RedisType::String).await;
+        RespValue::SimpleString("OK".into())
     }
 }
 
 impl MemoryStore {
-    pub async fn list_rpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
+    pub async fn list_rpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> RespValue {
         let res = self.list.rpush(key, append_elements).await;
         self.type_map.set(key, RedisType::List).await;
-        res
+        RespValue::Integer(res as i64)
     }
 
-    pub async fn list_lrange(&self, key: &[u8], start: i64, stop: i64) -> Vec<Vec<u8>> {
-        self.list.lrange(key, start, stop).await
+    pub async fn list_lrange(&self, key: &[u8], start: i64, stop: i64) -> RespValue {
+        let res = self.list.lrange(key, start, stop).await;
+        RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
     }
 
-    pub async fn list_lpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> usize {
+    pub async fn list_lpush(&self, key: &[u8], append_elements: Vec<Vec<u8>>) -> RespValue {
         let res = self.list.lpush(key, append_elements).await;
         self.type_map.set(key, RedisType::List).await;
-        res
+        RespValue::Integer(res as i64)
     }
 
-    pub async fn list_llen(&self, key: &[u8]) -> usize {
-        self.list.llen(key).await
+    pub async fn list_llen(&self, key: &[u8]) -> RespValue {
+        let res = self.list.llen(key).await;
+        RespValue::Integer(res as i64)
     }
 
-    pub async fn list_lpop(&self, key: &[u8], count: i64) -> Vec<Vec<u8>> {
-        self.list.lpop(key, count).await
+    pub async fn list_lpop(&self, key: &[u8], count: i64) -> RespValue {
+        let res = self.list.lpop(key, count).await;
+        if res.is_empty() {
+            RespValue::NullBulkString
+        } else if res.len() == 1 {
+            RespValue::BulkString(res[0].clone())
+        } else {
+            RespValue::Array(res.into_iter().map(RespValue::BulkString).collect())
+        }
     }
 
-    pub async fn list_blpop(&self, key: &[u8], timeout: Option<Duration>) -> Option<Vec<u8>> {
-        self.list.blpop(key, timeout).await
+    pub async fn list_blpop(&self, key: &[u8], timeout: Option<Duration>) -> RespValue {
+        let res = self.list.blpop(key, timeout).await;
+        if let Some(v) = res {
+            RespValue::Array(vec![
+                RespValue::BulkString(key.to_vec()),
+                RespValue::BulkString(v),
+            ])
+        } else {
+            RespValue::NullArray
+        }
     }
 }
 
@@ -89,21 +115,35 @@ impl MemoryStore {
         ms: Option<u64>,
         seq: Option<u64>,
         fields: Vec<(Vec<u8>, Vec<u8>)>,
-    ) -> String {
+    ) -> RespValue {
         let res = self.stream.xadd(key, ms, seq, fields).await;
         self.type_map.set(key, RedisType::Stream).await;
-        format!("{}-{}", res.ms, res.seq)
+        match res {
+            Ok(id) => RespValue::BulkString(format!("{}-{}", id.ms, id.seq).into()),
+            Err(StreamAddError::IdLessOrEqual) => RespValue::SimpleError(
+                "ERR The ID specified in XADD is equal or smaller than the target stream top item"
+                    .to_string(),
+            ),
+            Err(StreamAddError::IdZero) => RespValue::SimpleError(
+                "ERR The ID specified in XADD must be greater than 0-0".to_string(),
+            ),
+            Err(StreamAddError::ShouldNotHappened) => RespValue::SimpleError(
+                "ERR The ID specified in XADD. Should Not Happened. Please contact the developer "
+                    .to_string(),
+            ),
+        }
     }
 }
 
 impl MemoryStore {
-    pub async fn get_type(&self, key: &[u8]) -> &str {
-        match self.type_map.get(key).await {
+    pub async fn get_type(&self, key: &[u8]) -> RespValue {
+        let res = match self.type_map.get(key).await {
             Some(RedisType::String) => "string",
             Some(RedisType::List) => "list",
             Some(RedisType::Stream) => "stream",
             None => "none",
-        }
+        };
+        RespValue::SimpleString(res.to_string())
     }
 }
 
