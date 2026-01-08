@@ -22,12 +22,6 @@ pub struct StreamEntryId {
     pub seq: u64,
 }
 
-impl StreamEntryId {
-    pub fn to_string_id(&self) -> String {
-        format!("{}-{}", self.ms, self.seq)
-    }
-}
-
 impl PartialOrd for StreamEntryId {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))

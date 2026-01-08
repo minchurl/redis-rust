@@ -8,6 +8,7 @@ pub mod core {
 pub mod model {
     pub mod error;
     pub mod outcome;
+    pub mod stream_types;
     pub mod types;
 }
 

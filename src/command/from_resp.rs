@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use crate::{
     command::command::{Command, CommandError, SetTtlAction},
     protocol::resp::value::RespValue,
-    storage::core::stream::StreamEntryId,
+    storage::model::stream_types::StreamId,
 };
 
 pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
@@ -368,10 +368,14 @@ fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
 
     Ok(Command::Xrange {
         key,
-        start_ms,
-        start_seq,
-        end_ms,
-        end_seq,
+        start_id: StreamId {
+            ms: start_ms,
+            seq: start_seq,
+        },
+        end_id: StreamId {
+            ms: end_ms,
+            seq: end_seq,
+        },
     })
 }
 
@@ -396,7 +400,7 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         return Err(CommandError::InvalidFormat);
     }
 
-    let mut streams: Vec<(Vec<u8>, StreamEntryId)> = Vec::with_capacity(half);
+    let mut streams: Vec<(Vec<u8>, StreamId)> = Vec::with_capacity(half);
 
     for i in 0..half {
         let key = bulk(&rest[i])?;
@@ -408,9 +412,9 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     Ok(Command::Xread { streams })
 }
 
-fn parse_xread_id(raw: &[u8]) -> Result<StreamEntryId, CommandError> {
+fn parse_xread_id(raw: &[u8]) -> Result<StreamId, CommandError> {
     if raw == b"$" {
-        return Ok(StreamEntryId {
+        return Ok(StreamId {
             ms: u64::MAX,
             seq: u64::MAX,
         });
@@ -427,9 +431,9 @@ fn parse_xread_id(raw: &[u8]) -> Result<StreamEntryId, CommandError> {
                 .parse::<u64>()
                 .map_err(|_| CommandError::InvalidFormat)?
         };
-        Ok(StreamEntryId { ms, seq })
+        Ok(StreamId { ms, seq })
     } else {
         let ms = s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?;
-        Ok(StreamEntryId { ms, seq: 0 })
+        Ok(StreamId { ms, seq: 0 })
     }
 }

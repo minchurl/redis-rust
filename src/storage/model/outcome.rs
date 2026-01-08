@@ -1,6 +1,6 @@
 use std::vec::Vec;
 
-use crate::storage::core::stream::{StreamEntry, StreamEntryId};
+use crate::storage::model::stream_types::{StreamId, StreamReadItem, StreamReadResult};
 
 pub enum GetOutcome {
     Hit(Vec<u8>),
@@ -32,18 +32,13 @@ pub struct LenOutcome {
 }
 
 pub struct XaddOutcome {
-    pub id: StreamEntryId,
+    pub id: StreamId,
 }
 
 pub struct XrangeOutcome {
-    pub entries: Vec<StreamEntry>,
+    pub entries: Vec<StreamReadItem>,
 }
 
 pub struct XreadOutcome {
     pub streams: Vec<StreamReadResult>,
-}
-
-pub struct StreamReadResult {
-    pub key: Vec<u8>,
-    pub entries: Vec<StreamEntry>,
 }

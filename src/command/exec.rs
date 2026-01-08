@@ -2,11 +2,11 @@ use crate::{
     command::command::{Command, SetTtlAction},
     protocol::resp::value::RespValue,
     storage::{
-        core::stream::{StreamEntry, StreamEntryId},
         engine::MemoryStore,
         model::{
             error::EngineError,
             outcome::{BlpopOutcome, GetOutcome, PopOutcome, XrangeOutcome, XreadOutcome},
+            stream_types::{StreamId, StreamReadItem, StreamReadResult},
             types::RedisType,
         },
     },
@@ -98,12 +98,10 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             .map(|outcome| stream_id_to_resp(&outcome.id)),
         Command::Xrange {
             key,
-            start_ms,
-            start_seq,
-            end_ms,
-            end_seq,
+            start_id,
+            end_id,
         } => db
-            .stream_xrange(&key, start_ms, start_seq, end_ms, end_seq)
+            .stream_xrange(&key, start_id, end_id)
             .await
             .map(xrange_to_resp),
         Command::Xread { streams } => db.stream_xread(streams).await.map(xread_to_resp),
@@ -151,7 +149,7 @@ fn xrange_to_resp(outcome: XrangeOutcome) -> RespValue {
     )
 }
 
-fn stream_entry_to_resp(stream_entry: StreamEntry) -> RespValue {
+fn stream_entry_to_resp(stream_entry: StreamReadItem) -> RespValue {
     let mut field_values = Vec::with_capacity(stream_entry.fields.len() * 2);
     for (field, value) in stream_entry.fields {
         field_values.push(RespValue::BulkString(field));
@@ -163,7 +161,7 @@ fn stream_entry_to_resp(stream_entry: StreamEntry) -> RespValue {
     ])
 }
 
-fn stream_id_to_resp(id: &StreamEntryId) -> RespValue {
+fn stream_id_to_resp(id: &StreamId) -> RespValue {
     RespValue::BulkString(id.to_string_id().into())
 }
 

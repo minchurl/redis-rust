@@ -7,14 +7,15 @@ use crate::storage::{
         expire_heap::ExpireHeap,
         kv::KvStore,
         list::ListStore,
-        stream::{StreamAddError, StreamEntryId, StreamStore},
+        stream::{StreamAddError, StreamEntry, StreamEntryId, StreamStore},
     },
     model::{
         error::{EngineError, EngineResult},
         outcome::{
             BlpopOutcome, GetOutcome, LenOutcome, PopOutcome, PushOutcome, RangeOutcome,
-            SetOutcome, StreamReadResult, XaddOutcome, XrangeOutcome, XreadOutcome,
+            SetOutcome, XaddOutcome, XrangeOutcome, XreadOutcome,
         },
+        stream_types::{StreamId, StreamReadItem, StreamReadResult},
         types::{RedisType, TypeMap},
     },
 };
@@ -160,7 +161,9 @@ impl MemoryStore {
     ) -> EngineResult<XaddOutcome> {
         self.ensure_type(key, RedisType::Stream).await?;
         let out = match self.stream.xadd(key, ms, seq, fields).await {
-            Ok(id) => Ok(XaddOutcome { id }),
+            Ok(id) => Ok(XaddOutcome {
+                id: StreamId::from(id),
+            }),
             Err(StreamAddError::IdLessOrEqual) => Err(EngineError::StreamIdLessOrEqual),
             Err(StreamAddError::IdZero) => Err(EngineError::StreamIdZero),
             Err(StreamAddError::ShouldNotHappened) => Err(EngineError::Internal),
@@ -172,43 +175,46 @@ impl MemoryStore {
     pub async fn stream_xrange(
         &self,
         key: &[u8],
-        start_ms: u64,
-        start_seq: u64,
-        end_ms: u64,
-        end_seq: u64,
+        start_id: StreamId,
+        end_id: StreamId,
     ) -> EngineResult<XrangeOutcome> {
         self.ensure_type(key, RedisType::Stream).await?;
-        let start_id = StreamEntryId {
-            ms: start_ms,
-            seq: start_seq,
-        };
-        let end_id = StreamEntryId {
-            ms: end_ms,
-            seq: end_seq,
-        };
-        let entries = self.stream.xrange(key, start_id, end_id).await;
-        Ok(XrangeOutcome { entries })
+
+        let entries = self
+            .stream
+            .xrange(key, start_id.to_core(), end_id.to_core())
+            .await;
+        let mapped = entries
+            .into_iter()
+            .map(|entry| StreamReadItem::from(entry))
+            .collect();
+        Ok(XrangeOutcome { entries: mapped })
     }
 
     pub async fn stream_xread(
         &self,
-        targets: Vec<(Vec<u8>, StreamEntryId)>,
+        targets: Vec<(Vec<u8>, StreamId)>,
     ) -> EngineResult<XreadOutcome> {
         let filtered: Vec<(Vec<u8>, StreamEntryId)> = {
             let mut allowed = Vec::new();
             for (key, id) in targets {
                 self.ensure_type(&key, RedisType::Stream).await?;
-                allowed.push((key, id));
+                allowed.push((key, id.to_core()));
             }
             allowed
         };
         let refs: Vec<(&[u8], StreamEntryId)> =
             filtered.iter().map(|(k, id)| (k.as_slice(), *id)).collect();
-        let raw: Vec<(Vec<u8>, Vec<super::core::stream::StreamEntry>)> =
-            self.stream.xread(&refs).await;
+        let raw: Vec<(Vec<u8>, Vec<StreamEntry>)> = self.stream.xread(&refs).await;
         let streams: Vec<StreamReadResult> = raw
             .into_iter()
-            .map(|(key, entries)| StreamReadResult { key, entries })
+            .map(|(key, entries)| StreamReadResult {
+                key,
+                entries: entries
+                    .into_iter()
+                    .map(|entry| StreamReadItem::from(entry))
+                    .collect(),
+            })
             .collect();
         Ok(XreadOutcome { streams })
     }
