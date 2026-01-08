@@ -50,6 +50,13 @@ pub enum Command {
         seq: Option<u64>,
         fields: Vec<(Vec<u8>, Vec<u8>)>,
     },
+    Xrange {
+        key: Vec<u8>,
+        start_ms: u64,
+        start_seq: u64,
+        end_ms: u64,
+        end_seq: u64,
+    },
 }
 
 pub enum SetTtlAction {

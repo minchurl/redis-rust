@@ -31,5 +31,15 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             seq,
             fields,
         } => db.stream_xadd(&key, ms, seq, fields).await,
+        Command::Xrange {
+            key,
+            start_ms,
+            start_seq,
+            end_ms,
+            end_seq,
+        } => {
+            db.stream_xrange(&key, start_ms, start_seq, end_ms, end_seq)
+                .await
+        }
     }
 }

@@ -51,6 +51,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"BLPOP" => parse_blpop_command(items),
         b"TYPE" => parse_type_command(items),
         b"XADD" => parse_xadd_command(items),
+        b"XRANGE" => parse_xrange_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -317,5 +318,57 @@ fn parse_xadd_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         ms,
         seq,
         fields,
+    })
+}
+
+fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    let len = items.len();
+    if len != 4 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+
+    let start_bytes = bulk(&items[2])?;
+    let start_id = std::str::from_utf8(&start_bytes).map_err(|_| CommandError::InvalidFormat)?;
+    let (start_ms, start_seq) = if start_id == "-" {
+        (0, 0)
+    } else {
+        let mut parts = start_id.splitn(2, '-');
+        let ms_part = parts.next().ok_or(CommandError::InvalidFormat)?;
+        let seq_part = parts.next();
+        let ms = ms_part
+            .parse::<u64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+        let seq = match seq_part {
+            Some(s) => s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?,
+            None => 0,
+        };
+        (ms, seq)
+    };
+
+    let end_bytes = bulk(&items[3])?;
+    let end_id = std::str::from_utf8(&end_bytes).map_err(|_| CommandError::InvalidFormat)?;
+    let (end_ms, end_seq) = if end_id == "+" {
+        (u64::MAX, u64::MAX)
+    } else {
+        let mut parts = end_id.splitn(2, '-');
+        let ms_part = parts.next().ok_or(CommandError::InvalidFormat)?;
+        let seq_part = parts.next();
+        let ms = ms_part
+            .parse::<u64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+        let seq = match seq_part {
+            Some(s) => s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?,
+            None => u64::MAX,
+        };
+        (ms, seq)
+    };
+
+    Ok(Command::Xrange {
+        key,
+        start_ms,
+        start_seq,
+        end_ms,
+        end_seq,
     })
 }

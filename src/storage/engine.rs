@@ -119,7 +119,7 @@ impl MemoryStore {
         let res = self.stream.xadd(key, ms, seq, fields).await;
         self.type_map.set(key, RedisType::Stream).await;
         match res {
-            Ok(id) => RespValue::BulkString(format!("{}-{}", id.ms, id.seq).into()),
+            Ok(id) => id.to_bulkstring(),
             Err(StreamAddError::IdLessOrEqual) => RespValue::SimpleError(
                 "ERR The ID specified in XADD is equal or smaller than the target stream top item"
                     .to_string(),
@@ -132,6 +132,40 @@ impl MemoryStore {
                     .to_string(),
             ),
         }
+    }
+
+    pub async fn stream_xrange(
+        &self,
+        key: &[u8],
+        start_ms: u64,
+        start_seq: u64,
+        end_ms: u64,
+        end_seq: u64,
+    ) -> RespValue {
+        let start_id = StreamEntryId {
+            ms: start_ms,
+            seq: start_seq,
+        };
+        let end_id = StreamEntryId {
+            ms: end_ms,
+            seq: end_seq,
+        };
+        let res = self.stream.xrange(key, start_id, end_id).await;
+        let entries: Vec<RespValue> = res
+            .into_iter()
+            .map(|stream_entry| {
+                let mut field_values = Vec::with_capacity(stream_entry.fields.len() * 2);
+                for (field, value) in stream_entry.fields {
+                    field_values.push(RespValue::BulkString(field));
+                    field_values.push(RespValue::BulkString(value));
+                }
+                RespValue::Array(vec![
+                    stream_entry.id.to_bulkstring(),
+                    RespValue::Array(field_values),
+                ])
+            })
+            .collect();
+        RespValue::Array(entries)
     }
 }
 

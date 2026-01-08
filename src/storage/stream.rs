@@ -3,9 +3,12 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
+    u64,
 };
 
 use tokio::{stream, sync::Mutex};
+
+use crate::protocol::resp::value::RespValue;
 
 #[derive(Debug, Clone, Copy)]
 pub enum StreamAddError {
@@ -18,6 +21,12 @@ pub enum StreamAddError {
 pub struct StreamEntryId {
     pub ms: u64,
     pub seq: u64,
+}
+
+impl StreamEntryId {
+    pub fn to_bulkstring(&self) -> RespValue {
+        RespValue::BulkString(format!("{}-{}", self.ms, self.seq).into())
+    }
 }
 
 impl PartialOrd for StreamEntryId {
@@ -36,8 +45,10 @@ impl Ord for StreamEntryId {
     }
 }
 
-struct StreamEntry {
-    fields: Vec<(Vec<u8>, Vec<u8>)>,
+#[derive(Debug, Clone)]
+pub struct StreamEntry {
+    pub id: StreamEntryId,
+    pub fields: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
 struct StreamInner {
@@ -149,11 +160,34 @@ impl StreamStore {
                 .clone()
         };
 
-        let mut stream_inner: tokio::sync::MutexGuard<'_, StreamInner> = stream.inner.lock().await;
+        let mut stream_inner = stream.inner.lock().await;
 
         let id = stream_inner.assign_id(ms, seq)?;
-        stream_inner.entries.insert(id, StreamEntry { fields });
+        stream_inner.entries.insert(id, StreamEntry { id, fields });
 
         Ok(id)
+    }
+
+    pub async fn xrange(
+        &self,
+        key: &[u8],
+        start_id: StreamEntryId,
+        end_id: StreamEntryId,
+    ) -> Vec<StreamEntry> {
+        let stream: Arc<Stream> = {
+            let stream_map = self.stream_map.lock().await;
+            match stream_map.get(key) {
+                Some(stream) => stream.clone(),
+                None => return vec![],
+            }
+        };
+
+        let stream_inner = stream.inner.lock().await;
+
+        stream_inner
+            .entries
+            .range(start_id..=end_id)
+            .map(|(_, entry)| entry.clone())
+            .collect()
     }
 }
