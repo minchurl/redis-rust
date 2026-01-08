@@ -8,7 +8,7 @@ use tokio::sync::Mutex;
 
 use crate::net::connection::handle_connection;
 use crate::server::context::ServerContext;
-use crate::storage::engine::MemoryStore;
+use crate::storage::{engine::MemoryStore, workers::expiration};
 
 mod command;
 mod net;
@@ -41,5 +41,5 @@ async fn main() -> anyhow::Result<()> {
 
 async fn execute_expiration_worker(ctx: &ServerContext) {
     let db = ctx.db.clone();
-    tokio::spawn(async move { db.run_expiration_worker().await });
+    tokio::spawn(async move { expiration::run(db).await });
 }

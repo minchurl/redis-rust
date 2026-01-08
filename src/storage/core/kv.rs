@@ -55,15 +55,17 @@ impl KvStore {
         map.insert(key.to_vec(), Entry { value, expire_at });
     }
 
-    pub async fn delete_if_expired(&self, key: &[u8]) {
+    pub async fn delete_if_expired(&self, key: &[u8]) -> bool {
         let mut map = self.map.lock().await;
         if let Some(entry) = map.get(key) {
             if let Some(expire_at) = entry.expire_at {
                 if expire_at <= Instant::now() {
                     map.remove(key);
+                    return true;
                 }
             }
         }
+        false
     }
 }
 

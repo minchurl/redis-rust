@@ -5,6 +5,7 @@ use tokio::time::Instant;
 use crate::{
     command::command::{Command, CommandError, SetTtlAction},
     protocol::resp::value::RespValue,
+    storage::core::stream::StreamEntryId,
 };
 
 pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
@@ -52,6 +53,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"TYPE" => parse_type_command(items),
         b"XADD" => parse_xadd_command(items),
         b"XRANGE" => parse_xrange_command(items),
+        b"XREAD" => parse_xread_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -371,4 +373,63 @@ fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
         end_ms,
         end_seq,
     })
+}
+
+fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() < 4 {
+        return Err(CommandError::InvalidFormat);
+    }
+
+    let Some(RespValue::BulkString(keyword)) = items.get(1) else {
+        return Err(CommandError::InvalidFormat);
+    };
+    if keyword.as_slice() != b"STREAMS" {
+        return Err(CommandError::InvalidFormat);
+    }
+
+    let rest = &items[2..];
+    if rest.len() % 2 != 0 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let half = rest.len() / 2;
+    if half == 0 {
+        return Err(CommandError::InvalidFormat);
+    }
+
+    let mut streams: Vec<(Vec<u8>, StreamEntryId)> = Vec::with_capacity(half);
+
+    for i in 0..half {
+        let key = bulk(&rest[i])?;
+        let id_bytes = bulk(&rest[half + i])?;
+        let id = parse_xread_id(&id_bytes)?;
+        streams.push((key, id));
+    }
+
+    Ok(Command::Xread { streams })
+}
+
+fn parse_xread_id(raw: &[u8]) -> Result<StreamEntryId, CommandError> {
+    if raw == b"$" {
+        return Ok(StreamEntryId {
+            ms: u64::MAX,
+            seq: u64::MAX,
+        });
+    }
+    let s = std::str::from_utf8(raw).map_err(|_| CommandError::InvalidFormat)?;
+    if let Some((ms_part, seq_part)) = s.split_once('-') {
+        let ms = ms_part
+            .parse::<u64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+        let seq = if seq_part.is_empty() {
+            0
+        } else {
+            seq_part
+                .parse::<u64>()
+                .map_err(|_| CommandError::InvalidFormat)?
+        };
+        Ok(StreamEntryId { ms, seq })
+    } else {
+        let ms = s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?;
+        Ok(StreamEntryId { ms, seq: 0 })
+    }
 }

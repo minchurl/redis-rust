@@ -30,4 +30,8 @@ impl TypeMap {
         self.inner.write().await.insert(key.to_vec(), t);
         ()
     }
+
+    pub async fn remove(&self, key: &[u8]) {
+        self.inner.write().await.remove(key);
+    }
 }

@@ -1,14 +1,13 @@
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, HashMap},
+    ops::Bound::{Excluded, Unbounded},
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
     u64,
 };
 
-use tokio::{stream, sync::Mutex};
-
-use crate::protocol::resp::value::RespValue;
+use tokio::sync::Mutex;
 
 #[derive(Debug, Clone, Copy)]
 pub enum StreamAddError {
@@ -24,8 +23,8 @@ pub struct StreamEntryId {
 }
 
 impl StreamEntryId {
-    pub fn to_bulkstring(&self) -> RespValue {
-        RespValue::BulkString(format!("{}-{}", self.ms, self.seq).into())
+    pub fn to_string_id(&self) -> String {
+        format!("{}-{}", self.ms, self.seq)
     }
 }
 
@@ -189,5 +188,37 @@ impl StreamStore {
             .range(start_id..=end_id)
             .map(|(_, entry)| entry.clone())
             .collect()
+    }
+
+    pub async fn xread(
+        &self,
+        stream_read_targets: &[(&[u8], StreamEntryId)],
+    ) -> Vec<(Vec<u8>, Vec<StreamEntry>)> {
+        let streams: Vec<(Vec<u8>, Arc<Stream>, StreamEntryId)> = {
+            let stream_map = self.stream_map.lock().await;
+            stream_read_targets
+                .iter()
+                .filter_map(|(key, id)| {
+                    stream_map
+                        .get(*key)
+                        .map(|stream| (key.to_vec(), stream.clone(), *id))
+                })
+                .collect()
+        };
+
+        let mut results = Vec::new();
+        for (key, stream, id) in streams {
+            let stream_inner = stream.inner.lock().await;
+            let entries: Vec<StreamEntry> = stream_inner
+                .entries
+                .range((Excluded(id), Unbounded))
+                .map(|(_, entry)| entry.clone())
+                .collect();
+            if !entries.is_empty() {
+                results.push((key, entries));
+            }
+        }
+
+        results
     }
 }
