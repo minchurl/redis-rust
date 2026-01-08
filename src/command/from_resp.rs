@@ -383,7 +383,7 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     let Some(RespValue::BulkString(keyword)) = items.get(1) else {
         return Err(CommandError::InvalidFormat);
     };
-    if keyword.as_slice() != b"STREAMS" {
+    if !keyword.eq_ignore_ascii_case(b"STREAMS") {
         return Err(CommandError::InvalidFormat);
     }
 
