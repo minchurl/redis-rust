@@ -245,6 +245,19 @@ impl StreamStore {
             }
         };
     }
+
+    pub async fn get_last_id(&self, key: &[u8]) -> Option<StreamEntryId> {
+        let stream: Arc<Stream> = {
+            let stream_map = self.stream_map.lock().await;
+            match stream_map.get(key) {
+                Some(stream) => stream.clone(),
+                None => return None,
+            }
+        };
+
+        let stream_inner = stream.inner.lock().await;
+        Some(stream_inner.last_id)
+    }
 }
 
 async fn read_available(

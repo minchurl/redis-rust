@@ -1,10 +1,11 @@
-use crate::storage::core::stream::{StreamEntry, StreamEntryId};
+use crate::storage::core::stream::{StreamEntry, StreamEntryId, StreamStore};
 
 #[derive(Clone, Copy)]
 pub struct StreamId {
     pub ms: u64,
     pub seq: u64,
 }
+
 impl StreamId {
     pub fn from(id: StreamEntryId) -> Self {
         Self {
@@ -23,11 +24,26 @@ impl StreamId {
     }
 }
 
+pub enum XreadStreamId {
+    Id(StreamId),
+    Last,
+}
+
+impl XreadStreamId {
+    pub async fn to_core(&self, stream: &StreamStore, key: &[u8]) -> StreamEntryId {
+        match self {
+            XreadStreamId::Id(id) => id.to_core(),
+            XreadStreamId::Last => stream.get_last_id(key).await.unwrap(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct StreamReadItem {
     pub id: StreamId,
     pub fields: Vec<(Vec<u8>, Vec<u8>)>,
 }
+
 impl StreamReadItem {
     pub fn from(entry: StreamEntry) -> Self {
         Self {

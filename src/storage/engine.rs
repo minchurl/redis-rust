@@ -15,7 +15,7 @@ use crate::storage::{
             BlpopOutcome, GetOutcome, LenOutcome, PopOutcome, PushOutcome, RangeOutcome,
             SetOutcome, XaddOutcome, XrangeOutcome, XreadOutcome,
         },
-        stream_types::{StreamId, StreamReadItem, StreamReadResult},
+        stream_types::{StreamId, StreamReadItem, StreamReadResult, XreadStreamId},
         types::{RedisType, TypeMap},
     },
 };
@@ -194,13 +194,14 @@ impl MemoryStore {
     pub async fn stream_xread(
         &self,
         block_ms: Option<Duration>,
-        targets: Vec<(Vec<u8>, StreamId)>,
+        targets: Vec<(Vec<u8>, XreadStreamId)>,
     ) -> EngineResult<XreadOutcome> {
         let filtered: Vec<(Vec<u8>, StreamEntryId)> = {
             let mut allowed = Vec::new();
             for (key, id) in targets {
                 self.ensure_type(&key, RedisType::Stream).await?;
-                allowed.push((key, id.to_core()));
+                let core_id = id.to_core(&self.stream, &key).await;
+                allowed.push((key, core_id));
             }
             allowed
         };

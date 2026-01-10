@@ -5,7 +5,7 @@ use tokio::time::Instant;
 use crate::{
     command::command::{Command, CommandError, SetTtlAction},
     protocol::resp::value::RespValue,
-    storage::model::stream_types::StreamId,
+    storage::model::stream_types::{StreamId, XreadStreamId},
 };
 
 pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
@@ -414,7 +414,7 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         return Err(CommandError::InvalidFormat);
     }
 
-    let mut streams: Vec<(Vec<u8>, StreamId)> = Vec::with_capacity(half);
+    let mut streams: Vec<(Vec<u8>, XreadStreamId)> = Vec::with_capacity(half);
 
     for i in 0..half {
         let key = bulk(&rest[i])?;
@@ -426,12 +426,9 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     Ok(Command::Xread { block_ms, streams })
 }
 
-fn parse_xread_id(raw: &[u8]) -> Result<StreamId, CommandError> {
+fn parse_xread_id(raw: &[u8]) -> Result<XreadStreamId, CommandError> {
     if raw == b"$" {
-        return Ok(StreamId {
-            ms: u64::MAX,
-            seq: u64::MAX,
-        });
+        return Ok(XreadStreamId::Last);
     }
     let s = std::str::from_utf8(raw).map_err(|_| CommandError::InvalidFormat)?;
     if let Some((ms_part, seq_part)) = s.split_once('-') {
@@ -445,9 +442,9 @@ fn parse_xread_id(raw: &[u8]) -> Result<StreamId, CommandError> {
                 .parse::<u64>()
                 .map_err(|_| CommandError::InvalidFormat)?
         };
-        Ok(StreamId { ms, seq })
+        Ok(XreadStreamId::Id(StreamId { ms, seq }))
     } else {
         let ms = s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?;
-        Ok(StreamId { ms, seq: 0 })
+        Ok(XreadStreamId::Id(StreamId { ms, seq: 0 }))
     }
 }

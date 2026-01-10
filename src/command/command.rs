@@ -2,7 +2,10 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::{protocol::resp::value::RespValue, storage::model::stream_types::StreamId};
+use crate::{
+    protocol::resp::value::RespValue,
+    storage::model::stream_types::{StreamId, XreadStreamId},
+};
 
 pub enum Command {
     Ping,
@@ -56,7 +59,7 @@ pub enum Command {
         end_id: StreamId,
     },
     Xread {
-        streams: Vec<(Vec<u8>, StreamId)>,
+        streams: Vec<(Vec<u8>, XreadStreamId)>,
         block_ms: Option<Duration>,
     },
 }
