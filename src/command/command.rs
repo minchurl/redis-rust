@@ -57,6 +57,7 @@ pub enum Command {
     },
     Xread {
         streams: Vec<(Vec<u8>, StreamId)>,
+        block_ms: Option<Duration>,
     },
 }
 

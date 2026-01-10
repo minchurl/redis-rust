@@ -104,7 +104,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             .stream_xrange(&key, start_id, end_id)
             .await
             .map(xrange_to_resp),
-        Command::Xread { streams } => db.stream_xread(streams).await.map(xread_to_resp),
+        Command::Xread { block_ms, streams } => {
+            db.stream_xread(block_ms, streams).await.map(xread_to_resp)
+        }
     };
 
     match res {

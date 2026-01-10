@@ -380,18 +380,32 @@ fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
 }
 
 fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
-    if items.len() < 4 {
-        return Err(CommandError::InvalidFormat);
-    }
-
     let Some(RespValue::BulkString(keyword)) = items.get(1) else {
         return Err(CommandError::InvalidFormat);
     };
+
+    let (block_ms, rest) = if keyword.eq_ignore_ascii_case(b"BLOCK") {
+        let Some(RespValue::BulkString(ms_bytes)) = items.get(2) else {
+            return Err(CommandError::InvalidFormat);
+        };
+        let ms = std::str::from_utf8(&ms_bytes)
+            .map_err(|_| CommandError::InvalidFormat)?
+            .parse::<u64>()
+            .map_err(|_| CommandError::InvalidFormat)?;
+        (Some(Duration::from_millis(ms)), &items[3..])
+    } else {
+        (None, &items[1..])
+    };
+
+    let Some(RespValue::BulkString(keyword)) = rest.get(0) else {
+        return Err(CommandError::InvalidFormat);
+    };
+
     if !keyword.eq_ignore_ascii_case(b"STREAMS") {
         return Err(CommandError::InvalidFormat);
     }
 
-    let rest = &items[2..];
+    let rest = &rest[1..];
     if rest.len() % 2 != 0 {
         return Err(CommandError::InvalidFormat);
     }
@@ -409,7 +423,7 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         streams.push((key, id));
     }
 
-    Ok(Command::Xread { streams })
+    Ok(Command::Xread { block_ms, streams })
 }
 
 fn parse_xread_id(raw: &[u8]) -> Result<StreamId, CommandError> {

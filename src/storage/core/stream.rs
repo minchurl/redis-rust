@@ -3,11 +3,14 @@ use std::{
     collections::{BTreeMap, HashMap},
     ops::Bound::{Excluded, Unbounded},
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
     u64,
 };
 
-use tokio::sync::Mutex;
+use tokio::{
+    sync::{Mutex, Notify},
+    time::Instant,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub enum StreamAddError {
@@ -129,12 +132,14 @@ impl Stream {
 
 pub struct StreamStore {
     stream_map: Mutex<HashMap<Vec<u8>, Arc<Stream>>>,
+    notify: Notify,
 }
 
 impl StreamStore {
     pub fn new() -> Self {
         Self {
             stream_map: Mutex::new(HashMap::new()),
+            notify: Notify::new(),
         }
     }
 
@@ -157,6 +162,7 @@ impl StreamStore {
 
         let id = stream_inner.assign_id(ms, seq)?;
         stream_inner.entries.insert(id, StreamEntry { id, fields });
+        self.notify.notify_waiters();
 
         Ok(id)
     }
@@ -186,6 +192,7 @@ impl StreamStore {
 
     pub async fn xread(
         &self,
+        block_ms: Option<Duration>,
         stream_read_targets: &[(&[u8], StreamEntryId)],
     ) -> Vec<(Vec<u8>, Vec<StreamEntry>)> {
         let streams: Vec<(Vec<u8>, Arc<Stream>, StreamEntryId)> = {
@@ -200,19 +207,62 @@ impl StreamStore {
                 .collect()
         };
 
-        let mut results = Vec::new();
-        for (key, stream, id) in streams {
-            let stream_inner = stream.inner.lock().await;
-            let entries: Vec<StreamEntry> = stream_inner
-                .entries
-                .range((Excluded(id), Unbounded))
-                .map(|(_, entry)| entry.clone())
-                .collect();
-            if !entries.is_empty() {
-                results.push((key, entries));
-            }
+        let result = read_available(&streams).await;
+        if !result.is_empty() {
+            return result;
         }
 
-        results
+        match block_ms {
+            None => return vec![],
+            Some(d) if d.is_zero() => loop {
+                self.notify.notified().await;
+                let result = read_available(&streams).await;
+                if !result.is_empty() {
+                    return result;
+                }
+            },
+            Some(d) => {
+                let deadline = Instant::now() + d;
+                loop {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+
+                    if remaining.is_zero() {
+                        return vec![];
+                    }
+
+                    tokio::select! {
+                        _ = self.notify.notified() => {}
+                        _ = tokio::time::sleep(remaining) => {
+                            return vec![];
+                        }
+                    }
+
+                    let result = read_available(&streams).await;
+                    if !result.is_empty() {
+                        return result;
+                    }
+                }
+            }
+        };
     }
+}
+
+async fn read_available(
+    streams: &[(Vec<u8>, Arc<Stream>, StreamEntryId)],
+) -> Vec<(Vec<u8>, Vec<StreamEntry>)> {
+    let mut result = vec![];
+
+    for (key, stream, id) in streams {
+        let stream_inner = stream.inner.lock().await;
+        let entries: Vec<StreamEntry> = stream_inner
+            .entries
+            .range((Excluded(id), Unbounded))
+            .map(|(_, entry)| entry.clone())
+            .collect();
+        if !entries.is_empty() {
+            result.push((key.clone(), entries));
+        }
+    }
+
+    result
 }

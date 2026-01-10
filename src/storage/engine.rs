@@ -193,6 +193,7 @@ impl MemoryStore {
 
     pub async fn stream_xread(
         &self,
+        block_ms: Option<Duration>,
         targets: Vec<(Vec<u8>, StreamId)>,
     ) -> EngineResult<XreadOutcome> {
         let filtered: Vec<(Vec<u8>, StreamEntryId)> = {
@@ -205,7 +206,7 @@ impl MemoryStore {
         };
         let refs: Vec<(&[u8], StreamEntryId)> =
             filtered.iter().map(|(k, id)| (k.as_slice(), *id)).collect();
-        let raw: Vec<(Vec<u8>, Vec<StreamEntry>)> = self.stream.xread(&refs).await;
+        let raw: Vec<(Vec<u8>, Vec<StreamEntry>)> = self.stream.xread(block_ms, &refs).await;
         let streams: Vec<StreamReadResult> = raw
             .into_iter()
             .map(|(key, entries)| StreamReadResult {
