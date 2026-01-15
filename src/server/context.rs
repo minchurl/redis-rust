@@ -36,6 +36,6 @@ impl ServerContext {
     }
 
     pub fn is_queuing(&self) -> bool {
-        !matches!(self.txn_state, TxnState::Queuing)
+        matches!(self.txn_state, TxnState::Queuing)
     }
 }
