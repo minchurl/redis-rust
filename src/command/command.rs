@@ -6,7 +6,6 @@ use crate::{
     command::{data_command::DataCommand, txn_command::TxnCommand},
     protocol::resp::value::RespValue,
     server::context::ServerContext,
-    storage::model::stream_types::{StreamId, XreadStreamId},
 };
 
 pub enum Command {
@@ -18,7 +17,14 @@ impl Command {
     pub async fn execute(self, ctx: &mut ServerContext) -> RespValue {
         match self {
             Command::Txn(txn_command) => txn_command.execute(ctx).await,
-            Command::Data(data_command) => data_command.execute(&ctx.db).await,
+            Command::Data(data_command) => {
+                if ctx.is_queuing() {
+                    ctx.txn_queue.push_back(data_command);
+                    RespValue::SimpleString("QUEUED".to_string())
+                } else {
+                    data_command.execute(&ctx.db).await
+                }
+            }
         }
     }
 }
