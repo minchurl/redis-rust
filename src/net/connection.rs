@@ -5,7 +5,7 @@ use tokio::{
 };
 
 use crate::{
-    command::{command::CommandError, exec::execute, from_resp::command_from_resp},
+    command::{command::CommandError, from_resp::command_from_resp},
     protocol::resp::parser::{ParseStep, RespParser},
     server::context::ServerContext,
 };
@@ -43,7 +43,7 @@ pub async fn handle_connection(
                             continue;
                         }
                     };
-                    let resp = execute(cmd, &mut ctx).await;
+                    let resp = cmd.execute(&mut ctx).await;
                     stream.write_all(resp.encode().as_bytes()).await?;
                 }
                 Ok(ParseStep::NeedMore) => break,

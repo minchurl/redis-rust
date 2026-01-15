@@ -1,9 +1,12 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::{command::command::Command, storage::engine::MemoryStore};
+use crate::{
+    command::{command::Command, data_command::DataCommand},
+    storage::engine::MemoryStore,
+};
 
 #[derive(Debug, Clone, Copy)]
-pub enum TransactionState {
+pub enum TxnState {
     None,
     Queuing,
     Aborted,
@@ -11,24 +14,24 @@ pub enum TransactionState {
 
 pub struct ServerContext {
     pub db: Arc<MemoryStore>,
-    pub transaction_queue: VecDeque<Command>,
-    pub transaction_state: TransactionState,
+    pub txn_queue: VecDeque<DataCommand>,
+    pub txn_state: TxnState,
 }
 
 impl ServerContext {
     pub fn new() -> Self {
         Self {
             db: Arc::new(MemoryStore::new()),
-            transaction_queue: VecDeque::new(),
-            transaction_state: TransactionState::None,
+            txn_queue: VecDeque::new(),
+            txn_state: TxnState::None,
         }
     }
 
     pub fn spawn(&self) -> Self {
         Self {
             db: self.db.clone(),
-            transaction_queue: VecDeque::new(),
-            transaction_state: TransactionState::None,
+            txn_queue: VecDeque::new(),
+            txn_state: TxnState::None,
         }
     }
 }

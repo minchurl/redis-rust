@@ -3,7 +3,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::{
-    command::command::{Command, CommandError, SetTtlAction},
+    command::{
+        command::{Command, CommandError},
+        data_command::{DataCommand, SetTtlAction},
+        txn_command::TxnCommand,
+    },
     protocol::resp::value::RespValue,
     storage::model::stream_types::{StreamId, XreadStreamId},
 };
@@ -23,26 +27,9 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
     };
 
     match cmd.as_slice() {
-        b"PING" => {
-            if items.len() != 1 {
-                return Err(CommandError::InvalidFormat);
-            }
-            Ok(Command::Ping)
-        }
-        b"ECHO" => {
-            if items.len() != 2 {
-                return Err(CommandError::InvalidFormat);
-            }
-            let s = bulk(&items[1])?;
-            Ok(Command::Echo { s })
-        }
-        b"GET" => {
-            if items.len() != 2 {
-                return Err(CommandError::InvalidFormat);
-            }
-            let key = bulk(&items[1])?;
-            Ok(Command::Get { key })
-        }
+        b"PING" => parse_ping_command(items),
+        b"ECHO" => parse_echo_command(items),
+        b"GET" => parse_get_command(items),
         b"SET" => parse_set_command(items),
         b"RPUSH" => parse_rpush_command(items),
         b"LRANGE" => parse_lrange_command(items),
@@ -66,6 +53,28 @@ fn bulk(v: &RespValue) -> Result<Vec<u8>, CommandError> {
         RespValue::BulkString(b) => Ok(b.clone()),
         _ => Err(CommandError::InvalidFormat),
     }
+}
+fn parse_ping_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 1 {
+        return Err(CommandError::InvalidFormat);
+    }
+    Ok(Command::Data(DataCommand::Ping))
+}
+
+fn parse_echo_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 2 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let s = bulk(&items[1])?;
+    Ok(Command::Data(DataCommand::Echo { s }))
+}
+
+fn parse_get_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 2 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    Ok(Command::Data(DataCommand::Get { key }))
 }
 
 fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -140,11 +149,11 @@ fn parse_set_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         i += 1;
     }
 
-    Ok(Command::Set {
+    Ok(Command::Data(DataCommand::Set {
         key,
         value,
         ttl_action: ttl_action.unwrap_or(SetTtlAction::Clear),
-    })
+    }))
 }
 
 fn parse_rpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -159,7 +168,7 @@ fn parse_rpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         let element = bulk(&items[i])?;
         elements.push(element);
     }
-    Ok(Command::Rpush { key, elements })
+    Ok(Command::Data(DataCommand::Rpush { key, elements }))
 }
 
 fn parse_lrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -181,7 +190,7 @@ fn parse_lrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
         .parse::<i64>()
         .map_err(|_| CommandError::InvalidFormat)?;
 
-    Ok(Command::Lrange { key, start, stop })
+    Ok(Command::Data(DataCommand::Lrange { key, start, stop }))
 }
 
 fn parse_lpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -196,7 +205,7 @@ fn parse_lpush_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         let element = bulk(&items[i])?;
         elements.push(element);
     }
-    Ok(Command::Lpush { key, elements })
+    Ok(Command::Data(DataCommand::Lpush { key, elements }))
 }
 
 fn parse_llen_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -206,7 +215,7 @@ fn parse_llen_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     }
     let key = bulk(&items[1])?;
 
-    Ok(Command::Llen { key })
+    Ok(Command::Data(DataCommand::Llen { key }))
 }
 
 fn parse_lpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -225,7 +234,7 @@ fn parse_lpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
             .map_err(|_| CommandError::InvalidFormat)?
     };
 
-    Ok(Command::Lpop { key, count })
+    Ok(Command::Data(DataCommand::Lpop { key, count }))
 }
 
 fn parse_blpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -257,7 +266,7 @@ fn parse_blpop_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         }
     };
 
-    Ok(Command::Blpop { key, timeout })
+    Ok(Command::Data(DataCommand::Blpop { key, timeout }))
 }
 
 fn parse_type_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -267,7 +276,7 @@ fn parse_type_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     }
     let key = bulk(&items[1])?;
 
-    Ok(Command::Type { key })
+    Ok(Command::Data(DataCommand::Type { key }))
 }
 
 fn parse_xadd_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -318,12 +327,12 @@ fn parse_xadd_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         i += 2;
     }
 
-    Ok(Command::Xadd {
+    Ok(Command::Data(DataCommand::Xadd {
         key,
         ms,
         seq,
         fields,
-    })
+    }))
 }
 
 fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -369,7 +378,7 @@ fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
         (ms, seq)
     };
 
-    Ok(Command::Xrange {
+    Ok(Command::Data(DataCommand::Xrange {
         key,
         start_id: StreamId {
             ms: start_ms,
@@ -379,7 +388,7 @@ fn parse_xrange_command(items: Vec<RespValue>) -> Result<Command, CommandError> 
             ms: end_ms,
             seq: end_seq,
         },
-    })
+    }))
 }
 
 fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
@@ -426,7 +435,7 @@ fn parse_xread_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         streams.push((key, id));
     }
 
-    Ok(Command::Xread { block_ms, streams })
+    Ok(Command::Data(DataCommand::Xread { block_ms, streams }))
 }
 
 fn parse_xread_id(raw: &[u8]) -> Result<XreadStreamId, CommandError> {
@@ -457,19 +466,19 @@ fn parse_incr_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         return Err(CommandError::InvalidFormat);
     }
     let key = bulk(&items[1])?;
-    Ok(Command::Incr { key })
+    Ok(Command::Data(DataCommand::Incr { key }))
 }
 
 fn parse_multi_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     if items.len() != 1 {
         return Err(CommandError::InvalidFormat);
     }
-    Ok(Command::Multi)
+    Ok(Command::Txn(TxnCommand::Multi))
 }
 
 fn parse_exec_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     if items.len() != 1 {
         return Err(CommandError::InvalidFormat);
     }
-    Ok(Command::Exec)
+    Ok(Command::Txn(TxnCommand::Exec))
 }
