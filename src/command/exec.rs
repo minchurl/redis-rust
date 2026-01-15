@@ -107,6 +107,10 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
         Command::Xread { block_ms, streams } => {
             db.stream_xread(block_ms, streams).await.map(xread_to_resp)
         }
+        Command::Incr { key } => db
+            .kv_incr(&key)
+            .await
+            .map(|outcome| RespValue::Integer(outcome.value)),
     };
 
     match res {
@@ -127,6 +131,9 @@ fn map_error(err: EngineError) -> RespValue {
         EngineError::StreamIdZero => RespValue::SimpleError(
             "ERR The ID specified in XADD must be greater than 0-0".to_string(),
         ),
+        EngineError::IncrNotIntegerOrOutOfRange => {
+            RespValue::SimpleError("ERR value is not an integer or out of range".to_string())
+        }
         EngineError::Internal => RespValue::SimpleError("ERR internal error".to_string()),
     }
 }

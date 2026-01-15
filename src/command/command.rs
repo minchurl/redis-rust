@@ -62,6 +62,9 @@ pub enum Command {
         streams: Vec<(Vec<u8>, XreadStreamId)>,
         block_ms: Option<Duration>,
     },
+    Incr {
+        key: Vec<u8>,
+    },
 }
 
 pub enum SetTtlAction {

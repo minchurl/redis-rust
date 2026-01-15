@@ -3,6 +3,7 @@ pub enum EngineError {
     WrongType,
     StreamIdLessOrEqual,
     StreamIdZero,
+    IncrNotIntegerOrOutOfRange,
     Internal,
 }
 

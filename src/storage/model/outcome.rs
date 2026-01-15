@@ -9,6 +9,10 @@ pub enum GetOutcome {
 
 pub struct SetOutcome;
 
+pub struct IncrOutcome {
+    pub value: i64,
+}
+
 pub struct PushOutcome {
     pub len: usize,
 }

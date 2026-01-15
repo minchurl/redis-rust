@@ -54,6 +54,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"XADD" => parse_xadd_command(items),
         b"XRANGE" => parse_xrange_command(items),
         b"XREAD" => parse_xread_command(items),
+        b"INCR" => parse_incr_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -447,4 +448,12 @@ fn parse_xread_id(raw: &[u8]) -> Result<XreadStreamId, CommandError> {
         let ms = s.parse::<u64>().map_err(|_| CommandError::InvalidFormat)?;
         Ok(XreadStreamId::Id(StreamId { ms, seq: 0 }))
     }
+}
+
+fn parse_incr_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 2 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    Ok(Command::Incr { key })
 }

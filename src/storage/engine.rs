@@ -12,8 +12,8 @@ use crate::storage::{
     model::{
         error::{EngineError, EngineResult},
         outcome::{
-            BlpopOutcome, GetOutcome, LenOutcome, PopOutcome, PushOutcome, RangeOutcome,
-            SetOutcome, XaddOutcome, XrangeOutcome, XreadOutcome,
+            BlpopOutcome, GetOutcome, IncrOutcome, LenOutcome, PopOutcome, PushOutcome,
+            RangeOutcome, SetOutcome, XaddOutcome, XrangeOutcome, XreadOutcome,
         },
         stream_types::{StreamId, StreamReadItem, StreamReadResult, XreadStreamId},
         types::{RedisType, TypeMap},
@@ -81,6 +81,29 @@ impl MemoryStore {
         self.kv.set_keep_ex(key, value).await;
         self.type_map.set(key, RedisType::String).await;
         Ok(SetOutcome)
+    }
+
+    pub async fn kv_incr(&self, key: &[u8]) -> EngineResult<IncrOutcome> {
+        match self.kv_get(key).await? {
+            GetOutcome::Hit(v) => {
+                let i = String::from_utf8(v)
+                    .map_err(|_| EngineError::IncrNotIntegerOrOutOfRange)?
+                    .parse::<i64>()
+                    .map_err(|_| EngineError::IncrNotIntegerOrOutOfRange)?;
+
+                let new_i = i
+                    .checked_add(1)
+                    .ok_or(EngineError::IncrNotIntegerOrOutOfRange)?;
+
+                self.kv.set(key, new_i.to_string().into_bytes()).await;
+
+                Ok(IncrOutcome { value: new_i })
+            }
+            GetOutcome::Miss => {
+                self.kv_set(key, "1".into()).await?;
+                Ok(IncrOutcome { value: 1 })
+            }
+        }
     }
 }
 
