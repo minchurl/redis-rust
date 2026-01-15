@@ -44,6 +44,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"INCR" => parse_incr_command(items),
         b"MULTI" => parse_multi_command(items),
         b"EXEC" => parse_exec_command(items),
+        b"DISCARD" => parse_discard_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -481,4 +482,11 @@ fn parse_exec_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         return Err(CommandError::InvalidFormat);
     }
     Ok(Command::Txn(TxnCommand::Exec))
+}
+
+fn parse_discard_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 1 {
+        return Err(CommandError::InvalidFormat);
+    }
+    Ok(Command::Txn(TxnCommand::Discard))
 }

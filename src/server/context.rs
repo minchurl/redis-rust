@@ -9,7 +9,6 @@ use crate::{
 pub enum TxnState {
     None,
     Queuing,
-    Aborted,
 }
 
 pub struct ServerContext {

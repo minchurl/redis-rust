@@ -6,6 +6,7 @@ use crate::{
 pub enum TxnCommand {
     Multi,
     Exec,
+    Discard,
 }
 
 impl TxnCommand {
@@ -25,6 +26,14 @@ impl TxnCommand {
             }
             (TxnCommand::Exec, TxnState::None) => {
                 RespValue::SimpleError("ERR EXEC without MULTI".to_string())
+            }
+            (TxnCommand::Discard, TxnState::Queuing) => {
+                ctx.txn_state = TxnState::None;
+                ctx.txn_queue.clear();
+                RespValue::SimpleString("OK".into())
+            }
+            (TxnCommand::Discard, TxnState::None) => {
+                RespValue::SimpleError("ERR DISCARD without MULTI".to_string())
             }
             (_cmd, _state) => {
                 todo!()
