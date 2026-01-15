@@ -21,15 +21,13 @@ async fn main() -> anyhow::Result<()> {
     println!("Logs from your program will appear here!");
     let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
 
-    let ctx = ServerContext {
-        db: Arc::new(MemoryStore::new()),
-    };
+    let ctx = ServerContext::new();
 
     execute_expiration_worker(&ctx).await;
 
     loop {
         let (stream, addr) = listener.accept().await?;
-        let ctx = ctx.clone();
+        let ctx = ctx.spawn();
 
         tokio::spawn(async move {
             if let Err(e) = handle_connection(stream, ctx).await {

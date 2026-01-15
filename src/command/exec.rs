@@ -1,6 +1,7 @@
 use crate::{
     command::command::{Command, SetTtlAction},
     protocol::resp::value::RespValue,
+    server::context::{ServerContext, TransactionState},
     storage::{
         engine::MemoryStore,
         model::{
@@ -11,8 +12,34 @@ use crate::{
         },
     },
 };
+pub async fn execute(cmd: Command, ctx: &mut ServerContext) -> RespValue {
+    match (cmd, ctx.transaction_state) {
+        (Command::Multi, TransactionState::None) => {
+            ctx.transaction_state = TransactionState::Queuing;
+            RespValue::SimpleString("OK".into())
+        }
+        (Command::Exec, TransactionState::Queuing) => {
+            ctx.transaction_state = TransactionState::None;
+            let mut exec_res: Vec<RespValue> = Vec::new();
+            while let Some(queued_cmd) = ctx.transaction_queue.pop_front() {
+                exec_res.push(execute_without_transaction_considering(queued_cmd, &ctx.db).await);
+            }
+            RespValue::Array(exec_res)
+        }
+        (cmd, TransactionState::None) => {
+            execute_without_transaction_considering(cmd, &ctx.db).await
+        }
+        (cmd, TransactionState::Queuing) => {
+            ctx.transaction_queue.push_back(cmd);
+            RespValue::SimpleString("QUEUED".into())
+        }
+        (_, _) => {
+            todo!()
+        }
+    }
+}
 
-pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
+pub async fn execute_without_transaction_considering(cmd: Command, db: &MemoryStore) -> RespValue {
     let res: Result<RespValue, EngineError> = match cmd {
         Command::Ping => Ok(RespValue::SimpleString("PONG".into())),
         Command::Echo { s } => Ok(RespValue::BulkString(s)),
@@ -111,6 +138,9 @@ pub async fn execute(cmd: Command, db: &MemoryStore) -> RespValue {
             .kv_incr(&key)
             .await
             .map(|outcome| RespValue::Integer(outcome.value)),
+        _ => {
+            todo!()
+        }
     };
 
     match res {

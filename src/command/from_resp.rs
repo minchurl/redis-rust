@@ -55,6 +55,8 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"XRANGE" => parse_xrange_command(items),
         b"XREAD" => parse_xread_command(items),
         b"INCR" => parse_incr_command(items),
+        b"MULTI" => parse_multi_command(items),
+        b"EXEC" => parse_exec_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -456,4 +458,18 @@ fn parse_incr_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
     }
     let key = bulk(&items[1])?;
     Ok(Command::Incr { key })
+}
+
+fn parse_multi_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 1 {
+        return Err(CommandError::InvalidFormat);
+    }
+    Ok(Command::Multi)
+}
+
+fn parse_exec_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 1 {
+        return Err(CommandError::InvalidFormat);
+    }
+    Ok(Command::Exec)
 }

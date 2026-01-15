@@ -10,7 +10,10 @@ use crate::{
     server::context::ServerContext,
 };
 
-pub async fn handle_connection(mut stream: TcpStream, ctx: ServerContext) -> anyhow::Result<()> {
+pub async fn handle_connection(
+    mut stream: TcpStream,
+    mut ctx: ServerContext,
+) -> anyhow::Result<()> {
     let mut parser = RespParser::new();
     let mut buf = BytesMut::with_capacity(4096);
 
@@ -40,7 +43,7 @@ pub async fn handle_connection(mut stream: TcpStream, ctx: ServerContext) -> any
                             continue;
                         }
                     };
-                    let resp = execute(cmd, &ctx.db).await;
+                    let resp = execute(cmd, &mut ctx).await;
                     stream.write_all(resp.encode().as_bytes()).await?;
                 }
                 Ok(ParseStep::NeedMore) => break,

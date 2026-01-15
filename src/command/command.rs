@@ -65,6 +65,8 @@ pub enum Command {
     Incr {
         key: Vec<u8>,
     },
+    Multi,
+    Exec,
 }
 
 pub enum SetTtlAction {
