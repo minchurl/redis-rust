@@ -6,7 +6,10 @@ use tokio::{
 
 use crate::{
     command::{command::CommandError, from_resp::command_from_resp},
-    protocol::resp::parser::{ParseStep, RespParser},
+    protocol::resp::{
+        parser::{ParseStep, RespParser},
+        value::RespValue,
+    },
     server::context::ServerContext,
 };
 
@@ -56,4 +59,29 @@ pub async fn handle_connection(
         }
     }
     Ok(())
+}
+
+pub async fn wait_response(stream: &mut TcpStream) -> anyhow::Result<RespValue> {
+    let mut parser = RespParser::new();
+    let mut buf = BytesMut::with_capacity(4096);
+
+    loop {
+        let n = stream.read_buf(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+
+        loop {
+            match parser.step(&mut buf) {
+                Ok(ParseStep::Emit(value)) => {
+                    return Ok(value);
+                }
+                Ok(ParseStep::NeedMore) => break,
+                Err(e) => {
+                    anyhow::bail!("wait_response: not a valid format");
+                }
+            }
+        }
+    }
+    anyhow::bail!("wait_response: not a valid format");
 }

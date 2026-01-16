@@ -11,7 +11,8 @@ use tokio::sync::Mutex;
 
 use clap::Parser;
 
-use crate::net::connection::handle_connection;
+use crate::net::connection::{handle_connection, wait_response};
+use crate::protocol::resp::value::RespValue;
 use crate::server::context::{ReplicationRole, ServerContext};
 use crate::storage::{engine::MemoryStore, workers::expiration};
 
@@ -112,49 +113,46 @@ async fn replica_send_handshake(master_host: &str, master_port: u16) -> anyhow::
         .write_all(b"*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n")
         .await?;
     replica_waiting_ok(&mut stream).await?;
+    stream
+        .write_all(b"*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n")
+        .await?;
+    replica_waiting_fullresync(&mut stream).await?;
     Ok(())
 }
 
 async fn replica_waiting_pong(stream: &mut TcpStream) -> anyhow::Result<()> {
-    let mut buf = [0u8; 64];
-    let mut window: Vec<u8> = Vec::with_capacity(7);
-
-    loop {
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            anyhow::bail!("replica connection closed while waiting for OK");
-        }
-
-        for &b in &buf[..n] {
-            if window.len() == 7 {
-                window.remove(0);
-            }
-            window.push(b);
-            if window == b"+PONG\r\n" {
-                return Ok(());
-            }
+    let res = wait_response(stream).await?;
+    if let RespValue::SimpleString(v) = res {
+        if v.eq("PONG") {
+            return Ok(());
         }
     }
+    anyhow::bail!("replica connection closed while waiting for PONG");
 }
 
 async fn replica_waiting_ok(stream: &mut TcpStream) -> anyhow::Result<()> {
-    let mut buf = [0u8; 64];
-    let mut window: Vec<u8> = Vec::with_capacity(5);
-
-    loop {
-        let n = stream.read(&mut buf).await?;
-        if n == 0 {
-            anyhow::bail!("replica connection closed while waiting for OK");
+    let res = wait_response(stream).await?;
+    if let RespValue::SimpleString(v) = res {
+        if v.eq("OK") {
+            return Ok(());
         }
+    }
+    anyhow::bail!("replica connection closed while waiting for OK");
+}
 
-        for &b in &buf[..n] {
-            if window.len() == 5 {
-                window.remove(0);
-            }
-            window.push(b);
-            if window == b"+OK\r\n" {
-                return Ok(());
-            }
+async fn replica_waiting_fullresync(stream: &mut TcpStream) -> anyhow::Result<(String, u64)> {
+    let res = wait_response(stream).await?;
+    let RespValue::SimpleString(v) = res else {
+        anyhow::bail!("expected FULLRESYNC simple string");
+    };
+
+    let mut parts = v.split_whitespace();
+
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some("FULLRESYNC"), Some(replid), Some(offset), None) => {
+            let offset: u64 = offset.parse()?;
+            Ok((replid.to_string(), offset))
         }
+        _ => anyhow::bail!("invalid FULLRESYNC response: {}", v),
     }
 }
