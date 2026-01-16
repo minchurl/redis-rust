@@ -22,7 +22,7 @@ impl Command {
                     ctx.txn_queue.push_back(data_command);
                     RespValue::SimpleString("QUEUED".to_string())
                 } else {
-                    data_command.execute(&ctx.db).await
+                    data_command.execute(ctx).await
                 }
             }
         }

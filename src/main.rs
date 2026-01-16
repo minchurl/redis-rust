@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use std::env;
 use std::sync::Arc;
 
+use rand::distr::Alphanumeric;
+use rand::Rng;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
@@ -10,7 +12,7 @@ use tokio::sync::Mutex;
 use clap::Parser;
 
 use crate::net::connection::handle_connection;
-use crate::server::context::ServerContext;
+use crate::server::context::{ReplicationRole, ServerContext};
 use crate::storage::{engine::MemoryStore, workers::expiration};
 
 mod command;
@@ -23,6 +25,9 @@ mod storage;
 struct Args {
     #[arg(long, default_value_t = 6379)]
     port: u16,
+
+    #[arg(long)]
+    replicaof: Option<String>,
 }
 
 #[tokio::main]
@@ -32,7 +37,8 @@ async fn main() -> anyhow::Result<()> {
     let addr = format!("127.0.0.1:{}", args.port);
     let listener = TcpListener::bind(&addr).await.unwrap();
 
-    let ctx = ServerContext::new();
+    let replication = replication_from_args(&args)?;
+    let ctx = ServerContext::new(replication);
 
     execute_expiration_worker(&ctx).await;
 
@@ -46,6 +52,39 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
+}
+
+fn replication_from_args(args: &Args) -> anyhow::Result<ReplicationRole> {
+    let replicaof = match &args.replicaof {
+        Some(replicaof) => replicaof,
+        None => {
+            let replid: String = rand::rng()
+                .sample_iter(&Alphanumeric)
+                .take(40)
+                .map(char::from)
+                .collect();
+            return Ok(ReplicationRole::Master {
+                replid,
+                repl_offset: 0,
+            });
+        }
+    };
+
+    let mut parts = replicaof.split_whitespace();
+    let host = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("replicaof missing host"))?;
+    let port = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("replicaof missing port"))?;
+    if parts.next().is_some() {
+        anyhow::bail!("replicaof should be formatted as \"<host> <port>\"");
+    }
+    let port = port.parse::<u16>()?;
+    Ok(ReplicationRole::Replica {
+        master_host: host.to_string(),
+        master_port: port,
+    })
 }
 
 async fn execute_expiration_worker(ctx: &ServerContext) {

@@ -20,7 +20,7 @@ impl TxnCommand {
                 ctx.txn_state = TxnState::None;
                 let mut exec_res: Vec<RespValue> = Vec::new();
                 while let Some(queued_cmd) = ctx.txn_queue.pop_front() {
-                    exec_res.push(queued_cmd.execute(&ctx.db).await);
+                    exec_res.push(queued_cmd.execute(ctx).await);
                 }
                 RespValue::Array(exec_res)
             }

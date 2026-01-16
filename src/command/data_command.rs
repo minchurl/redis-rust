@@ -4,6 +4,7 @@ use tokio::time::Instant;
 
 use crate::{
     protocol::resp::value::RespValue,
+    server::context::{ReplicationRole, ServerContext},
     storage::{
         engine::MemoryStore,
         model::{
@@ -85,7 +86,8 @@ pub enum SetTtlAction {
 }
 
 impl DataCommand {
-    pub async fn execute(self, db: &MemoryStore) -> RespValue {
+    pub async fn execute(self, ctx: &ServerContext) -> RespValue {
+        let db = &ctx.db;
         let res: Result<RespValue, EngineError> = match self {
             DataCommand::Ping => Ok(RespValue::SimpleString("PONG".into())),
             DataCommand::Echo { s } => Ok(RespValue::BulkString(s)),
@@ -186,7 +188,19 @@ impl DataCommand {
                 .kv_incr(&key)
                 .await
                 .map(|outcome| RespValue::Integer(outcome.value)),
-            DataCommand::Info { replication: _ } => Ok(RespValue::BulkString("role:master".into())),
+            DataCommand::Info { replication: _ } => {
+                let replication_role = ctx.replication.lock().await.clone();
+                match replication_role {
+                    ReplicationRole::Master {
+                        replid: _,
+                        repl_offset: _,
+                    } => Ok(RespValue::BulkString("role:master".into())),
+                    ReplicationRole::Replica {
+                        master_host: _,
+                        master_port: _,
+                    } => Ok(RespValue::BulkString("role:slave".into())),
+                }
+            }
         };
 
         match res {
