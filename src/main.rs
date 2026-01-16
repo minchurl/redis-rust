@@ -103,6 +103,7 @@ async fn replica_send_handshake(master_host: &str, master_port: u16) -> anyhow::
     let addr = format!("{}:{}", master_host, master_port);
     let mut stream = TcpStream::connect(addr).await?;
     stream.write_all(b"*1\r\n$4\r\nPING\r\n").await?;
+    replica_waiting_pong(&mut stream).await?;
     stream
         .write_all(b"*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n6380\r\n")
         .await?;
@@ -112,6 +113,28 @@ async fn replica_send_handshake(master_host: &str, master_port: u16) -> anyhow::
         .await?;
     replica_waiting_ok(&mut stream).await?;
     Ok(())
+}
+
+async fn replica_waiting_pong(stream: &mut TcpStream) -> anyhow::Result<()> {
+    let mut buf = [0u8; 64];
+    let mut window: Vec<u8> = Vec::with_capacity(7);
+
+    loop {
+        let n = stream.read(&mut buf).await?;
+        if n == 0 {
+            anyhow::bail!("replica connection closed while waiting for OK");
+        }
+
+        for &b in &buf[..n] {
+            if window.len() == 7 {
+                window.remove(0);
+            }
+            window.push(b);
+            if window == b"+PONG\r\n" {
+                return Ok(());
+            }
+        }
+    }
 }
 
 async fn replica_waiting_ok(stream: &mut TcpStream) -> anyhow::Result<()> {
