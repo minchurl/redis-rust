@@ -73,6 +73,9 @@ pub enum DataCommand {
     Incr {
         key: Vec<u8>,
     },
+    Info {
+        replication: bool,
+    },
 }
 
 pub enum SetTtlAction {
@@ -183,6 +186,7 @@ impl DataCommand {
                 .kv_incr(&key)
                 .await
                 .map(|outcome| RespValue::Integer(outcome.value)),
+            DataCommand::Info { replication: _ } => Ok(RespValue::BulkString("role:master".into())),
         };
 
         match res {

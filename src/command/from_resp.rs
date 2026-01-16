@@ -45,6 +45,7 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"MULTI" => parse_multi_command(items),
         b"EXEC" => parse_exec_command(items),
         b"DISCARD" => parse_discard_command(items),
+        b"INFO" => parse_info_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -489,4 +490,16 @@ fn parse_discard_command(items: Vec<RespValue>) -> Result<Command, CommandError>
         return Err(CommandError::InvalidFormat);
     }
     Ok(Command::Txn(TxnCommand::Discard))
+}
+
+fn parse_info_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() == 1 {
+        return Ok(Command::Data(DataCommand::Info { replication: false }));
+    } else if items.len() == 2 {
+        let option = bulk(&items[1])?;
+        if option.eq_ignore_ascii_case(b"replication") {
+            return Ok(Command::Data(DataCommand::Info { replication: true }));
+        }
+    }
+    Err(CommandError::InvalidFormat)
 }
