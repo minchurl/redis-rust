@@ -1,5 +1,6 @@
 #![allow(unused_imports)]
 use std::collections::HashMap;
+use std::env;
 use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -19,7 +20,9 @@ mod storage;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     println!("Logs from your program will appear here!");
-    let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
+    let port = parse_port();
+    let addr = format!("127.0.0.1:{}", port);
+    let listener = TcpListener::bind(&addr).await.unwrap();
 
     let ctx = ServerContext::new();
 
@@ -40,4 +43,17 @@ async fn main() -> anyhow::Result<()> {
 async fn execute_expiration_worker(ctx: &ServerContext) {
     let db = ctx.db.clone();
     tokio::spawn(async move { expiration::run(db).await });
+}
+
+fn parse_port() -> u16 {
+    let mut args = env::args().skip(1);
+
+    while let Some(arg) = args.next() {
+        if arg == "--port" {
+            let port = args.next().expect("--port requires a value");
+            return port.parse().expect("invalid port number");
+        }
+    }
+
+    6379
 }
