@@ -38,7 +38,14 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(&addr).await.unwrap();
 
     let replication = replication_from_args(&args)?;
-    let ctx = ServerContext::new(replication);
+    let ctx = ServerContext::new(replication.clone());
+    if let ReplicationRole::Replica {
+        master_host,
+        master_port,
+    } = replication
+    {
+        replica_send_ping(&master_host, master_port).await?;
+    }
 
     execute_expiration_worker(&ctx).await;
 
@@ -90,4 +97,11 @@ fn replication_from_args(args: &Args) -> anyhow::Result<ReplicationRole> {
 async fn execute_expiration_worker(ctx: &ServerContext) {
     let db = ctx.db.clone();
     tokio::spawn(async move { expiration::run(db).await });
+}
+
+async fn replica_send_ping(master_host: &str, master_port: u16) -> anyhow::Result<()> {
+    let addr = format!("{}:{}", master_host, master_port);
+    let mut stream = TcpStream::connect(addr).await?;
+    stream.write_all(b"*1\r\n$4\r\nPING\r\n").await?;
+    Ok(())
 }
