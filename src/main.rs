@@ -7,6 +7,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
+use clap::Parser;
+
 use crate::net::connection::handle_connection;
 use crate::server::context::ServerContext;
 use crate::storage::{engine::MemoryStore, workers::expiration};
@@ -17,11 +19,17 @@ mod protocol;
 mod server;
 mod storage;
 
+#[derive(Parser)]
+struct Args {
+    #[arg(long, default_value_t = 6379)]
+    port: u16,
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     println!("Logs from your program will appear here!");
-    let port = parse_port();
-    let addr = format!("127.0.0.1:{}", port);
+    let args = Args::parse();
+    let addr = format!("127.0.0.1:{}", args.port);
     let listener = TcpListener::bind(&addr).await.unwrap();
 
     let ctx = ServerContext::new();
@@ -43,17 +51,4 @@ async fn main() -> anyhow::Result<()> {
 async fn execute_expiration_worker(ctx: &ServerContext) {
     let db = ctx.db.clone();
     tokio::spawn(async move { expiration::run(db).await });
-}
-
-fn parse_port() -> u16 {
-    let mut args = env::args().skip(1);
-
-    while let Some(arg) = args.next() {
-        if arg == "--port" {
-            let port = args.next().expect("--port requires a value");
-            return port.parse().expect("invalid port number");
-        }
-    }
-
-    6379
 }
