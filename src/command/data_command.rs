@@ -192,9 +192,15 @@ impl DataCommand {
                 let replication_role = ctx.replication.lock().await.clone();
                 match replication_role {
                     ReplicationRole::Master {
-                        replid: _,
-                        repl_offset: _,
-                    } => Ok(RespValue::BulkString("role:master".into())),
+                        replid,
+                        repl_offset,
+                    } => {
+                        let res = format!(
+                            "role:master\r\nmaster_replid:{}\r\nmaster_repl_offset:{}",
+                            replid, repl_offset
+                        );
+                        Ok(RespValue::BulkString(res.into_bytes()))
+                    }
                     ReplicationRole::Replica {
                         master_host: _,
                         master_port: _,
