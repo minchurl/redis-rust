@@ -3,7 +3,10 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::{
-    command::{data_command::DataCommand, txn_command::TxnCommand},
+    command::{
+        data_command::DataCommand, replication_command::ReplicationCommand,
+        txn_command::TxnCommand,
+    },
     protocol::resp::value::RespValue,
     server::context::ServerContext,
 };
@@ -11,6 +14,7 @@ use crate::{
 pub enum Command {
     Txn(TxnCommand),
     Data(DataCommand),
+    Replication(ReplicationCommand),
 }
 
 impl Command {
@@ -25,6 +29,7 @@ impl Command {
                     data_command.execute(ctx).await
                 }
             }
+            Command::Replication(replication_command) => replication_command.execute(ctx).await,
         }
     }
 }

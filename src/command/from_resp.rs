@@ -6,6 +6,7 @@ use crate::{
     command::{
         command::{Command, CommandError},
         data_command::{DataCommand, SetTtlAction},
+        replication_command::ReplicationCommand,
         txn_command::TxnCommand,
     },
     protocol::resp::value::RespValue,
@@ -46,6 +47,8 @@ pub fn command_from_resp(value: RespValue) -> Result<Command, CommandError> {
         b"EXEC" => parse_exec_command(items),
         b"DISCARD" => parse_discard_command(items),
         b"INFO" => parse_info_command(items),
+        b"REPLCONF" => parse_replconf_command(items),
+        b"PSYNC" => parse_psync_command(items),
         _ => Err(CommandError::UnknownCommand),
     }
 }
@@ -502,4 +505,29 @@ fn parse_info_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
         }
     }
     Err(CommandError::InvalidFormat)
+}
+
+fn parse_replconf_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let key = bulk(&items[1])?;
+    let value = bulk(&items[2])?;
+    Ok(Command::Replication(ReplicationCommand::ReplConf { key, value }))
+}
+
+fn parse_psync_command(items: Vec<RespValue>) -> Result<Command, CommandError> {
+    if items.len() != 3 {
+        return Err(CommandError::InvalidFormat);
+    }
+    let replid = bulk(&items[1])?;
+    let offset_bytes = bulk(&items[2])?;
+    let offset = std::str::from_utf8(&offset_bytes)
+        .map_err(|_| CommandError::InvalidFormat)?
+        .parse::<i64>()
+        .map_err(|_| CommandError::InvalidFormat)?;
+    Ok(Command::Replication(ReplicationCommand::Psync {
+        replid,
+        offset,
+    }))
 }
