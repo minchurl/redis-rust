@@ -513,7 +513,10 @@ fn parse_replconf_command(items: Vec<RespValue>) -> Result<Command, CommandError
     }
     let key = bulk(&items[1])?;
     let value = bulk(&items[2])?;
-    Ok(Command::Replication(ReplicationCommand::ReplConf { key, value }))
+    Ok(Command::Replication(ReplicationCommand::ReplConf {
+        key,
+        value,
+    }))
 }
 
 fn parse_psync_command(items: Vec<RespValue>) -> Result<Command, CommandError> {

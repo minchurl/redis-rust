@@ -43,10 +43,7 @@ async fn wait_simple_string(stream: &mut TcpStream, expected: &str) -> anyhow::R
             return Ok(());
         }
     }
-    anyhow::bail!(
-        "replica connection closed while waiting for {}",
-        expected
-    );
+    anyhow::bail!("replica connection closed while waiting for {}", expected);
 }
 
 async fn wait_fullresync(stream: &mut TcpStream) -> anyhow::Result<(String, u64)> {

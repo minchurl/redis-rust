@@ -5,11 +5,16 @@ use tokio::{
 };
 
 use crate::{
-    command::{command::CommandError, from_resp::command_from_resp},
+    command::{
+        command::{Command, CommandError},
+        from_resp::command_from_resp,
+        replication_command::ReplicationCommand,
+    },
     protocol::resp::{
         parser::{ParseStep, RespParser},
         value::RespValue,
     },
+    replication::rdb::write_empty_rdb,
     server::context::ServerContext,
 };
 
@@ -46,8 +51,17 @@ pub async fn handle_connection(
                             continue;
                         }
                     };
+                    let needs_rdb =
+                        matches!(cmd, Command::Replication(ReplicationCommand::Psync { .. }));
                     let resp = cmd.execute(&mut ctx).await;
                     stream.write_all(resp.encode().as_bytes()).await?;
+                    if needs_rdb {
+                        if let RespValue::SimpleString(v) = &resp {
+                            if v.starts_with("FULLRESYNC ") {
+                                write_empty_rdb(&mut stream).await?;
+                            }
+                        }
+                    }
                 }
                 Ok(ParseStep::NeedMore) => break,
                 Err(e) => {
