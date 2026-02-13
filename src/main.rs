@@ -12,8 +12,8 @@ use tokio::sync::Mutex;
 use clap::Parser;
 
 use crate::net::connection::handle_connection;
-use crate::replication::handshake::replica_send_handshake;
 use crate::replication::manager::ReplicationRole;
+use crate::replication::replica_session::replica_send_handshake;
 use crate::server::context::AppContext;
 use crate::storage::workers::expiration;
 

@@ -5,15 +5,12 @@ use tokio::{
 };
 
 use crate::{
-    command::{
-        parse::command_from_resp, parsed_command::CommandError,
-        replication::executor::ReplicationAction, router::CommandExecutor,
-    },
+    command::{parse::command_from_resp, parsed_command::CommandError, router::CommandExecutor},
     protocol::resp::{
         parser::{ParseStep, RespParser},
         value::RespValue,
     },
-    replication::rdb::write_empty_rdb,
+    replication::action_handler::handle_action,
     server::context::{AppContext, ConnectionContext},
 };
 
@@ -54,9 +51,7 @@ pub async fn handle_connection(
                     let result = CommandExecutor::execute(cmd, &app_ctx, &mut conn_ctx).await;
                     let resp = result.response;
                     stream.write_all(resp.encode().as_bytes()).await?;
-                    if let ReplicationAction::SendEmptyRdb = result.replication_action {
-                        write_empty_rdb(&mut stream).await?;
-                    }
+                    handle_action(result.replication_action, &mut stream).await?;
                 }
                 Ok(ParseStep::NeedMore) => break,
                 Err(e) => {
