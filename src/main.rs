@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use clap::Parser;
 
 use crate::net::connection::handle_connection;
-use crate::replication::manager::ReplicationRole;
+use crate::replication::manager::{MasterState, ReplicaState, ReplicationRole};
 use crate::replication::replica_session::replica_send_handshake;
 use crate::server::context::AppContext;
 use crate::storage::workers::expiration;
@@ -42,12 +42,14 @@ async fn main() -> anyhow::Result<()> {
 
     let replication = replication_from_args(&args)?;
     let app_ctx = AppContext::new(replication.clone());
-    if let ReplicationRole::Replica {
-        master_host,
-        master_port,
-    } = replication
-    {
-        replica_send_handshake(&master_host, master_port, args.port).await?;
+    if let ReplicationRole::Replica(replica_state) = replication {
+        let fullresync =
+            replica_send_handshake(&replica_state.master_host, replica_state.master_port, args.port)
+                .await?;
+        app_ctx
+            .replication
+            .set_replica_master_sync_state(fullresync.replid, fullresync.offset)
+            .await;
     }
 
     execute_expiration_worker(&app_ctx).await;
@@ -74,10 +76,10 @@ fn replication_from_args(args: &Args) -> anyhow::Result<ReplicationRole> {
                 .take(40)
                 .map(char::from)
                 .collect();
-            return Ok(ReplicationRole::Master {
+            return Ok(ReplicationRole::Master(MasterState {
                 replid,
                 repl_offset: 0,
-            });
+            }));
         }
     };
 
@@ -92,10 +94,12 @@ fn replication_from_args(args: &Args) -> anyhow::Result<ReplicationRole> {
         anyhow::bail!("replicaof should be formatted as \"<host> <port>\"");
     }
     let port = port.parse::<u16>()?;
-    Ok(ReplicationRole::Replica {
+    Ok(ReplicationRole::Replica(ReplicaState {
         master_host: host.to_string(),
         master_port: port,
-    })
+        master_replid: None,
+        processed_offset: 0,
+    }))
 }
 
 async fn execute_expiration_worker(app_ctx: &AppContext) {

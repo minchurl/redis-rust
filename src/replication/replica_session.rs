@@ -93,11 +93,9 @@ pub async fn replica_send_handshake(
     master_host: &str,
     master_port: u16,
     listening_port: u16,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<FullResyncInfo> {
     let mut session = ReplicaSession::connect(master_host, master_port).await?;
-    let fullresync = session.handshake(listening_port).await?;
-    let _ = (fullresync.replid, fullresync.offset);
-    Ok(())
+    session.handshake(listening_port).await
 }
 
 fn encode_bulk_array(parts: &[&[u8]]) -> Vec<u8> {

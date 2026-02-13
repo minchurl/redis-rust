@@ -28,17 +28,14 @@ pub async fn execute_replication_command(
         ReplicationCommand::Psync { replid, offset } => {
             let _ = (replid, offset);
             match app.replication.role().await {
-                ReplicationRole::Master {
-                    replid,
-                    repl_offset,
-                } => ReplicationResult {
+                ReplicationRole::Master(master_state) => ReplicationResult {
                     response: RespValue::SimpleString(format!(
                         "FULLRESYNC {} {}",
-                        replid, repl_offset
+                        master_state.replid, master_state.repl_offset
                     )),
                     action: ReplicationAction::SendEmptyRdb,
                 },
-                ReplicationRole::Replica { .. } => ReplicationResult {
+                ReplicationRole::Replica(_) => ReplicationResult {
                     response: RespValue::SimpleError("ERR not master".to_string()),
                     action: ReplicationAction::None,
                 },
