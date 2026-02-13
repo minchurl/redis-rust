@@ -1,9 +1,8 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use tokio::sync::Mutex;
-
 use crate::{
-    command::{command::Command, data_command::DataCommand},
+    command::data::command::DataCommand,
+    replication::manager::{ReplicationManager, ReplicationRole},
     storage::engine::MemoryStore,
 };
 
@@ -13,41 +12,35 @@ pub enum TxnState {
     Queuing,
 }
 
-#[derive(Debug, Clone)]
-pub enum ReplicationRole {
-    Master {
-        replid: String,
-        repl_offset: u64,
-    },
-    Replica {
-        master_host: String,
-        master_port: u16,
-    },
-}
-
-pub struct ServerContext {
+#[derive(Clone)]
+pub struct AppContext {
     pub db: Arc<MemoryStore>,
-    pub txn_queue: VecDeque<DataCommand>,
-    pub txn_state: TxnState,
-    pub replication: Arc<Mutex<ReplicationRole>>,
+    pub replication: Arc<ReplicationManager>,
 }
 
-impl ServerContext {
-    pub fn new(replication: ReplicationRole) -> Self {
+impl AppContext {
+    pub fn new(replication_role: ReplicationRole) -> Self {
         Self {
             db: Arc::new(MemoryStore::new()),
-            txn_queue: VecDeque::new(),
-            txn_state: TxnState::None,
-            replication: Arc::new(Mutex::new(replication)),
+            replication: Arc::new(ReplicationManager::new(replication_role)),
         }
     }
 
-    pub fn spawn(&self) -> Self {
+    pub fn spawn_connection(&self) -> ConnectionContext {
+        ConnectionContext::new()
+    }
+}
+
+pub struct ConnectionContext {
+    pub txn_queue: VecDeque<DataCommand>,
+    pub txn_state: TxnState,
+}
+
+impl ConnectionContext {
+    pub fn new() -> Self {
         Self {
-            db: self.db.clone(),
             txn_queue: VecDeque::new(),
             txn_state: TxnState::None,
-            replication: self.replication.clone(),
         }
     }
 

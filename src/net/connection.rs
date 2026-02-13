@@ -6,21 +6,21 @@ use tokio::{
 
 use crate::{
     command::{
-        command::{Command, CommandError},
-        from_resp::command_from_resp,
-        replication_command::ReplicationCommand,
+        parse::command_from_resp, parsed_command::CommandError,
+        replication::executor::ReplicationAction, router::CommandExecutor,
     },
     protocol::resp::{
         parser::{ParseStep, RespParser},
         value::RespValue,
     },
     replication::rdb::write_empty_rdb,
-    server::context::ServerContext,
+    server::context::{AppContext, ConnectionContext},
 };
 
 pub async fn handle_connection(
     mut stream: TcpStream,
-    mut ctx: ServerContext,
+    app_ctx: AppContext,
+    mut conn_ctx: ConnectionContext,
 ) -> anyhow::Result<()> {
     let mut parser = RespParser::new();
     let mut buf = BytesMut::with_capacity(4096);
@@ -51,16 +51,11 @@ pub async fn handle_connection(
                             continue;
                         }
                     };
-                    let needs_rdb =
-                        matches!(cmd, Command::Replication(ReplicationCommand::Psync { .. }));
-                    let resp = cmd.execute(&mut ctx).await;
+                    let result = CommandExecutor::execute(cmd, &app_ctx, &mut conn_ctx).await;
+                    let resp = result.response;
                     stream.write_all(resp.encode().as_bytes()).await?;
-                    if needs_rdb {
-                        if let RespValue::SimpleString(v) = &resp {
-                            if v.starts_with("FULLRESYNC ") {
-                                write_empty_rdb(&mut stream).await?;
-                            }
-                        }
+                    if let ReplicationAction::SendEmptyRdb = result.replication_action {
+                        write_empty_rdb(&mut stream).await?;
                     }
                 }
                 Ok(ParseStep::NeedMore) => break,
@@ -91,7 +86,7 @@ pub async fn wait_response(stream: &mut TcpStream) -> anyhow::Result<RespValue> 
                     return Ok(value);
                 }
                 Ok(ParseStep::NeedMore) => break,
-                Err(e) => {
+                Err(_e) => {
                     anyhow::bail!("wait_response: not a valid format");
                 }
             }

@@ -13,8 +13,9 @@ use clap::Parser;
 
 use crate::net::connection::handle_connection;
 use crate::replication::handshake::replica_send_handshake;
-use crate::server::context::{ReplicationRole, ServerContext};
-use crate::storage::{engine::MemoryStore, workers::expiration};
+use crate::replication::manager::ReplicationRole;
+use crate::server::context::AppContext;
+use crate::storage::workers::expiration;
 
 mod command;
 mod net;
@@ -40,7 +41,7 @@ async fn main() -> anyhow::Result<()> {
     let listener = TcpListener::bind(&addr).await.unwrap();
 
     let replication = replication_from_args(&args)?;
-    let ctx = ServerContext::new(replication.clone());
+    let app_ctx = AppContext::new(replication.clone());
     if let ReplicationRole::Replica {
         master_host,
         master_port,
@@ -49,14 +50,15 @@ async fn main() -> anyhow::Result<()> {
         replica_send_handshake(&master_host, master_port, args.port).await?;
     }
 
-    execute_expiration_worker(&ctx).await;
+    execute_expiration_worker(&app_ctx).await;
 
     loop {
         let (stream, addr) = listener.accept().await?;
-        let ctx = ctx.spawn();
+        let app_ctx = app_ctx.clone();
+        let conn_ctx = app_ctx.spawn_connection();
 
         tokio::spawn(async move {
-            if let Err(e) = handle_connection(stream, ctx).await {
+            if let Err(e) = handle_connection(stream, app_ctx, conn_ctx).await {
                 eprintln!("connection {} error: {:?}", addr, e);
             }
         });
@@ -96,7 +98,7 @@ fn replication_from_args(args: &Args) -> anyhow::Result<ReplicationRole> {
     })
 }
 
-async fn execute_expiration_worker(ctx: &ServerContext) {
-    let db = ctx.db.clone();
+async fn execute_expiration_worker(app_ctx: &AppContext) {
+    let db = app_ctx.db.clone();
     tokio::spawn(async move { expiration::run(db).await });
 }

@@ -1,5 +1,19 @@
-pub mod command;
-pub mod data_command;
-pub mod from_resp;
-pub mod replication_command;
-pub mod txn_command;
+pub mod data {
+    pub mod command;
+    pub mod executor;
+}
+
+pub mod parsed_command;
+
+pub mod replication {
+    pub mod command;
+    pub mod executor;
+}
+
+pub mod txn {
+    pub mod command;
+    pub mod executor;
+}
+
+pub mod parse;
+pub mod router;
