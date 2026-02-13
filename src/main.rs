@@ -43,9 +43,12 @@ async fn main() -> anyhow::Result<()> {
     let replication = replication_from_args(&args)?;
     let app_ctx = AppContext::new(replication.clone());
     if let ReplicationRole::Replica(replica_state) = replication {
-        let fullresync =
-            replica_send_handshake(&replica_state.master_host, replica_state.master_port, args.port)
-                .await?;
+        let fullresync = replica_send_handshake(
+            &replica_state.master_host,
+            replica_state.master_port,
+            args.port,
+        )
+        .await?;
         app_ctx
             .replication
             .set_replica_master_sync_state(fullresync.replid, fullresync.offset)

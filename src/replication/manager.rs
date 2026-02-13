@@ -28,7 +28,9 @@ pub struct ReplicationManager {
 
 impl ReplicationManager {
     pub fn new(role: ReplicationRole) -> Self {
-        Self { role: Mutex::new(role) }
+        Self {
+            role: Mutex::new(role),
+        }
     }
 
     pub async fn role(&self) -> ReplicationRole {
