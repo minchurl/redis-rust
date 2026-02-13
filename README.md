@@ -25,9 +25,31 @@ This codebase follows a strict separation between parsing, orchestration, and ex
   - routes commands to the correct executor
   - executes command families (`data`, `txn`, `replication`)
 - `replication`
-  - owns replication role/state and replication-specific behavior
+  - owns replication role/state and replication protocol/session behavior
 - `storage`
   - owns in-memory data structures and persistence-related logic
+
+## Replication Delegation
+
+- `ReplicationManager`
+  - owns replication state and policy (role, replid, offsets, replica metadata)
+  - decides semantic replication outcomes (`what` to do)
+  - does not perform socket I/O
+- `ReplicaSession` (replica side)
+  - owns one TCP connection to master
+  - executes handshake and stream protocol (`how` to do it)
+- `ActionHandler` (master connection side)
+  - executes replication side effects for a connection (for example RDB transfer)
+  - transport/protocol execution only, no global replication policy
+
+Direction rule:
+- manager decides `what`
+- sessions/handlers execute `how`
+
+Future direction (master mode):
+- master keeps a managed collection of replica sessions
+- manager coordinates lifecycle, offsets, fanout routing
+- each replica session task handles its own connection I/O
 
 ## Design Rules
 
