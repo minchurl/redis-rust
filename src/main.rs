@@ -13,7 +13,7 @@ use clap::Parser;
 
 use crate::net::connection::handle_connection;
 use crate::replication::manager::{MasterState, ReplicaState, ReplicationRole};
-use crate::replication::replica_session::replica_send_handshake;
+use crate::replication::session::replica::replica_send_handshake;
 use crate::server::context::AppContext;
 use crate::storage::workers::expiration;
 
