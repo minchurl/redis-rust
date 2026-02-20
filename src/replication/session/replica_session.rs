@@ -1,7 +1,6 @@
-use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-use crate::net::connection::wait_response;
+use crate::net::resp_connection::{ReadFrameError, RespConnection};
 use crate::protocol::resp::value::RespValue;
 
 pub struct FullResyncInfo {
@@ -10,14 +9,28 @@ pub struct FullResyncInfo {
 }
 
 pub struct ReplicaSession {
-    stream: TcpStream,
+    conn: RespConnection,
 }
 
 impl ReplicaSession {
     pub async fn connect(master_host: &str, master_port: u16) -> anyhow::Result<Self> {
         let addr = format!("{}:{}", master_host, master_port);
         let stream = TcpStream::connect(addr).await?;
-        Ok(Self { stream })
+        Ok(Self {
+            conn: RespConnection::new(stream),
+        })
+    }
+
+    pub fn into_stream(self) -> TcpStream {
+        self.conn.into_stream()
+    }
+
+    pub async fn read_frame(&mut self) -> Result<Option<RespValue>, ReadFrameError> {
+        self.conn.read_frame().await
+    }
+
+    pub async fn read_one_frame(&mut self) -> anyhow::Result<RespValue> {
+        self.conn.read_one_frame().await
     }
 
     pub async fn handshake(&mut self, listening_port: u16) -> anyhow::Result<FullResyncInfo> {
@@ -34,36 +47,29 @@ impl ReplicaSession {
         self.wait_fullresync().await
     }
 
-    pub fn into_stream(self) -> TcpStream {
-        self.stream
-    }
-
     async fn send_ping(&mut self) -> anyhow::Result<()> {
-        self.send_command(&[b"PING"]).await
+        self.conn.send_command(&[b"PING"]).await
     }
 
     async fn send_replconf_listening_port(&mut self, listening_port: u16) -> anyhow::Result<()> {
         let port = listening_port.to_string();
-        self.send_command(&[b"REPLCONF", b"listening-port", port.as_bytes()])
+        self.conn
+            .send_command(&[b"REPLCONF", b"listening-port", port.as_bytes()])
             .await
     }
 
     async fn send_replconf_capabilities(&mut self) -> anyhow::Result<()> {
-        self.send_command(&[b"REPLCONF", b"capa", b"psync2"]).await
+        self.conn
+            .send_command(&[b"REPLCONF", b"capa", b"psync2"])
+            .await
     }
 
     async fn send_psync_unknown(&mut self) -> anyhow::Result<()> {
-        self.send_command(&[b"PSYNC", b"?", b"-1"]).await
-    }
-
-    async fn send_command(&mut self, parts: &[&[u8]]) -> anyhow::Result<()> {
-        let encoded = encode_bulk_array(parts);
-        self.stream.write_all(&encoded).await?;
-        Ok(())
+        self.conn.send_command(&[b"PSYNC", b"?", b"-1"]).await
     }
 
     async fn wait_simple_string(&mut self, expected: &str) -> anyhow::Result<()> {
-        let res = wait_response(&mut self.stream).await?;
+        let res = self.conn.read_one_frame().await?;
         if let RespValue::SimpleString(v) = res {
             if v == expected {
                 return Ok(());
@@ -73,7 +79,7 @@ impl ReplicaSession {
     }
 
     async fn wait_fullresync(&mut self) -> anyhow::Result<FullResyncInfo> {
-        let res = wait_response(&mut self.stream).await?;
+        let res = self.conn.read_one_frame().await?;
         let RespValue::SimpleString(v) = res else {
             anyhow::bail!("expected FULLRESYNC simple string");
         };
@@ -93,15 +99,8 @@ pub async fn replica_send_handshake(
     master_host: &str,
     master_port: u16,
     listening_port: u16,
-) -> anyhow::Result<FullResyncInfo> {
+) -> anyhow::Result<(ReplicaSession, FullResyncInfo)> {
     let mut session = ReplicaSession::connect(master_host, master_port).await?;
-    session.handshake(listening_port).await
-}
-
-fn encode_bulk_array(parts: &[&[u8]]) -> Vec<u8> {
-    let values: Vec<RespValue> = parts
-        .iter()
-        .map(|part| RespValue::BulkString(part.to_vec()))
-        .collect();
-    RespValue::Array(values).encode().into_bytes()
+    let fullresync = session.handshake(listening_port).await?;
+    Ok((session, fullresync))
 }

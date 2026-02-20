@@ -32,24 +32,35 @@ This codebase follows a strict separation between parsing, orchestration, and ex
 ## Replication Delegation
 
 - `ReplicationManager`
-  - owns replication state and policy (role, replid, offsets, replica metadata)
-  - decides semantic replication outcomes (`what` to do)
+  - owns global replication role/state (`MasterState` / `ReplicaState`)
+  - exposes replication info and role-specific state transitions
   - does not perform socket I/O
-- `ReplicaSession` (replica side)
-  - owns one TCP connection to master
-  - executes handshake and stream protocol (`how` to do it)
-- `ActionHandler` (master connection side)
-  - executes replication side effects for a connection (for example RDB transfer)
-  - transport/protocol execution only, no global replication policy
+- `replication/session`
+  - `session::replica` owns one TCP connection to master and runs handshake protocol
+  - `session::master` owns one master<->replica connection abstraction (read/write frames)
+- `replication/worker`
+  - `worker::replica_worker` keeps replica-side stream loop and applies incoming master commands
+  - `worker::master_worker` runs one task per replica connection and accepts propagated payload input
+  - `MasterWorkerRegistry` is the shared fanout handle for master mode
+- `net/client_worker`
+  - runs per-connection request loop
+  - executes command results and replication side effects (for example sending empty RDB on PSYNC)
+- `replication/rdb`
+  - owns raw RDB bulk payload writing
 
 Direction rule:
 - manager decides `what`
-- sessions/handlers execute `how`
+- session/worker/net code executes `how`
+
+Session model:
+- `session::replica` is for outbound replica->master behavior.
+- `session::master` is per-replica inbound master-side behavior.
+- worker registries are shared handles (`AppContext`) and exist only for relevant role (`Option` for master mode).
 
 Future direction (master mode):
-- master keeps a managed collection of replica sessions
-- manager coordinates lifecycle, offsets, fanout routing
-- each replica session task handles its own connection I/O
+- add master-side replica registry (connected replicas, offsets, liveness)
+- keep one worker/task per connected replica
+- fanout write commands to replica workers via channels
 
 ## Design Rules
 

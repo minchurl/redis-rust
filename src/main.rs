@@ -5,15 +5,15 @@ use std::sync::Arc;
 
 use rand::distr::Alphanumeric;
 use rand::Rng;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
 use clap::Parser;
 
-use crate::net::connection::handle_connection;
+use crate::net::client_worker::handle_connection;
 use crate::replication::manager::{MasterState, ReplicaState, ReplicationRole};
-use crate::replication::session::replica::replica_send_handshake;
+use crate::replication::session::replica_session::replica_send_handshake;
+use crate::replication::worker::replica_worker::spawn_replica_worker;
 use crate::server::context::AppContext;
 use crate::storage::workers::expiration;
 
@@ -43,7 +43,7 @@ async fn main() -> anyhow::Result<()> {
     let replication = replication_from_args(&args)?;
     let app_ctx = AppContext::new(replication.clone());
     if let ReplicationRole::Replica(replica_state) = replication {
-        let fullresync = replica_send_handshake(
+        let (session, fullresync) = replica_send_handshake(
             &replica_state.master_host,
             replica_state.master_port,
             args.port,
@@ -53,6 +53,7 @@ async fn main() -> anyhow::Result<()> {
             .replication
             .set_replica_master_sync_state(fullresync.replid, fullresync.offset)
             .await;
+        spawn_replica_worker(session, app_ctx.clone());
     }
 
     execute_expiration_worker(&app_ctx).await;
