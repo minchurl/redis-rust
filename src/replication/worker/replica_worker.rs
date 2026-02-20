@@ -21,11 +21,7 @@ async fn run_replica_worker(
     session: &mut ReplicaSession,
     app_ctx: &AppContext,
 ) -> anyhow::Result<()> {
-    let snapshot = session.read_one_frame().await?;
-    match snapshot {
-        RespValue::BulkString(_) => {}
-        _ => anyhow::bail!("expected RDB bulk snapshot after FULLRESYNC"),
-    }
+    let _snapshot = session.read_rdb_payload().await?;
 
     loop {
         match session.read_frame().await {

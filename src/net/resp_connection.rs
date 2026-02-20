@@ -91,4 +91,36 @@ impl RespConnection {
             .collect();
         RespValue::Array(values).encode().into_bytes()
     }
+
+    pub async fn read_crlf_line(&mut self) -> anyhow::Result<Vec<u8>> {
+        loop {
+            if let Some(pos) = self.buf.windows(2).position(|w| w == b"\r\n") {
+                let mut line = self.buf.split_to(pos + 2);
+                line.truncate(pos);
+                return Ok(line.to_vec());
+            }
+            let n = self.stream.read_buf(&mut self.buf).await?;
+            if n == 0 {
+                anyhow::bail!("connection closed while reading CRLF line");
+            }
+        }
+    }
+
+    pub async fn read_exact_raw_bytes(&mut self, len: usize) -> anyhow::Result<Vec<u8>> {
+        let mut out = Vec::with_capacity(len);
+        while out.len() < len {
+            if !self.buf.is_empty() {
+                let need = len - out.len();
+                let take = need.min(self.buf.len());
+                let chunk = self.buf.split_to(take);
+                out.extend_from_slice(&chunk);
+                continue;
+            }
+            let n = self.stream.read_buf(&mut self.buf).await?;
+            if n == 0 {
+                anyhow::bail!("connection closed while reading raw bytes");
+            }
+        }
+        Ok(out)
+    }
 }

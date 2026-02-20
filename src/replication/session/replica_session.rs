@@ -33,6 +33,15 @@ impl ReplicaSession {
         self.conn.read_one_frame().await
     }
 
+    pub async fn read_rdb_payload(&mut self) -> anyhow::Result<Vec<u8>> {
+        let header = self.conn.read_crlf_line().await?;
+        if header.first().copied() != Some(b'$') {
+            anyhow::bail!("invalid RDB header");
+        }
+        let len = std::str::from_utf8(&header[1..])?.parse::<usize>()?;
+        self.conn.read_exact_raw_bytes(len).await
+    }
+
     pub async fn handshake(&mut self, listening_port: u16) -> anyhow::Result<FullResyncInfo> {
         self.send_ping().await?;
         self.wait_simple_string("PONG").await?;
